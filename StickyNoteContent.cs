@@ -18,20 +18,57 @@ internal static class StickyNoteContent
             throw new InvalidOperationException("Недопустимая папка временных изображений.");
         if (Directory.Exists(target)) Directory.Delete(target, true);
     }
-    internal sealed record BlockData(string Kind, InlineData[]? Inlines = null, BlockData[][]? Items = null, bool Numbered = false);
+    internal sealed record BlockData(string Kind, InlineData[]? Inlines = null, BlockData[][]? Items = null, bool Numbered = false, int Columns = 0);
     internal sealed record InlineData(string Kind, string? Text = null, bool Bold = false, bool Italic = false,
-        bool Underline = false, bool Strike = false, bool Checked = false, byte[]? Png = null);
+        bool Underline = false, bool Strike = false, bool Checked = false, byte[]? Png = null, bool Mono = false, double? Size = null, double? Width = null);
 
-    public static BlockData[] Read(BlockCollection blocks) => blocks.SelectMany<Block, BlockData>(block => block switch
+    private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas, Courier New");
+    private static readonly string[] MonoNames = ["consolas", "courier", "cascadia", "mono", "menlo", "monaco", "lucida console", "fira code", "source code"];
+
+    internal static bool IsMono(object? value) => value is FontFamily family &&
+        MonoNames.Any(name => (family.Source ?? "").Split(',')[0].Contains(name, StringComparison.OrdinalIgnoreCase));
+
+    public static BlockData[] Read(BlockCollection blocks) => MergeCode(blocks.SelectMany<Block, BlockData>(block => block switch
     {
-        Paragraph paragraph => [new("text", ReadInlines(paragraph.Inlines).ToArray())],
+        Paragraph paragraph => [ReadParagraph(paragraph)],
         List list => [new("list", Items: list.ListItems.Select(item => Read(item.Blocks)).ToArray(),
             Numbered: list.MarkerStyle == TextMarkerStyle.Decimal)],
+        Table table => [ReadTable(table)],
         Section section => Read(section.Blocks),
         _ => [],
-    }).ToArray();
+    }).ToArray());
 
-    private static IEnumerable<InlineData> ReadInlines(InlineCollection inlines)
+    private static BlockData ReadParagraph(Paragraph paragraph)
+    {
+        bool code = IsMono(paragraph.ReadLocalValue(TextElement.FontFamilyProperty));
+        var inlines = ReadInlines(paragraph.Inlines).ToArray();
+        return code ? new("code", inlines.Select(inline => inline with { Mono = false }).ToArray()) : new("text", inlines);
+    }
+
+    // Consecutive monospace paragraphs (pasted code arrives line by line) form one code block.
+    private static BlockData[] MergeCode(BlockData[] blocks)
+    {
+        var result = new List<BlockData>();
+        foreach (var block in blocks)
+        {
+            if (block.Kind == "code" && result.Count > 0 && result[^1].Kind == "code")
+                result[^1] = result[^1] with { Inlines = [.. result[^1].Inlines ?? [], new InlineData("line"), .. block.Inlines ?? []] };
+            else result.Add(block);
+        }
+        return result.ToArray();
+    }
+
+    private static BlockData ReadTable(Table table)
+    {
+        BlockData[] Empty() => [new("text", [])];
+        var rows = table.RowGroups.SelectMany(group => group.Rows)
+            .Select(row => row.Cells.Select(cell => Read(cell.Blocks) is { Length: > 0 } content ? content : Empty()).ToArray()).ToArray();
+        int columns = Math.Max(1, rows.Select(row => row.Length).DefaultIfEmpty(1).Max());
+        var cells = rows.SelectMany(row => row.Concat(Enumerable.Range(0, columns - row.Length).Select(_ => Empty()))).ToArray();
+        return new("table", Items: cells, Columns: columns);
+    }
+
+    private static IEnumerable<InlineData> ReadInlines(InlineCollection inlines, bool mono = false, double? size = null)
     {
         foreach (Inline inline in inlines)
         {
@@ -41,10 +78,13 @@ internal static class StickyNoteContent
                     yield return new("run", run.Text, run.FontWeight >= FontWeights.Bold,
                         run.FontStyle == FontStyles.Italic,
                         run.TextDecorations.Any(d => d.Location == TextDecorationLocation.Underline),
-                        run.TextDecorations.Any(d => d.Location == TextDecorationLocation.Strikethrough));
+                        run.TextDecorations.Any(d => d.Location == TextDecorationLocation.Strikethrough),
+                        Mono: mono || IsMono(run.ReadLocalValue(TextElement.FontFamilyProperty)),
+                        Size: run.ReadLocalValue(TextElement.FontSizeProperty) is double own ? own : size);
                     break;
                 case Span span:
-                    foreach (var child in ReadInlines(span.Inlines)) yield return child;
+                    foreach (var child in ReadInlines(span.Inlines, mono || IsMono(span.ReadLocalValue(TextElement.FontFamilyProperty)),
+                        span.ReadLocalValue(TextElement.FontSizeProperty) is double spanSize ? spanSize : size)) yield return child;
                     break;
                 case LineBreak:
                     yield return new("line");
@@ -52,8 +92,11 @@ internal static class StickyNoteContent
                 case InlineUIContainer { Child: CheckBox check }:
                     yield return new("check", Checked: check.IsChecked == true);
                     break;
+                case Floater { Blocks.FirstBlock: BlockUIContainer { Child: Image image } }:
+                    yield return ReadImage(image);
+                    break;
                 case InlineUIContainer { Child: Image image }:
-                    yield return new("image", Png: ImagePng(image));
+                    yield return ReadImage(image);
                     break;
             }
         }
@@ -76,20 +119,41 @@ internal static class StickyNoteContent
                 continue;
             }
 
+            if (block.Kind == "table" && block.Items is { Length: > 0 } cells && block.Columns > 0)
+            {
+                blocks.Add(WriteTable(cells, block.Columns, makeCheck));
+                continue;
+            }
+
             var paragraph = new Paragraph();
+            bool code = block.Kind == "code";
+            if (code)
+            {
+                paragraph.FontFamily = CodeFont;
+                paragraph.FontSize = 13;
+                paragraph.Padding = new Thickness(7, 5, 7, 5);
+                paragraph.Margin = new Thickness(0, 2, 0, 5);
+                paragraph.SetResourceReference(TextElement.BackgroundProperty, "ThemeField");
+            }
             foreach (var inline in block.Inlines ?? [])
             {
                 switch (inline.Kind)
                 {
                     case "line": paragraph.Inlines.Add(new LineBreak()); break;
                     case "check": paragraph.Inlines.Add(new InlineUIContainer(makeCheck(inline.Checked)) { BaselineAlignment = BaselineAlignment.TextBottom }); break;
-                    case "image" when inline.Png is not null: paragraph.Inlines.Add(ImageInline(inline.Png)); break;
+                    case "image" when inline.Png is not null: paragraph.Inlines.Add(ImageInline(inline.Png, null, inline.Width)); break;
                     case "run":
                         var run = new Run(inline.Text ?? "")
                         {
                             FontWeight = inline.Bold ? FontWeights.Bold : FontWeights.Normal,
                             FontStyle = inline.Italic ? FontStyles.Italic : FontStyles.Normal,
                         };
+                        if (inline.Size is { } runSize) run.FontSize = Compatibility.Clamp(runSize, 8, 48);
+                        if (inline.Mono && !code)
+                        {
+                            run.FontFamily = CodeFont;
+                            run.SetResourceReference(TextElement.BackgroundProperty, "ThemeField");
+                        }
                         if (inline.Underline || inline.Strike)
                         {
                             var decorations = new TextDecorationCollection();
@@ -103,6 +167,42 @@ internal static class StickyNoteContent
             }
             blocks.Add(paragraph);
         }
+    }
+
+    private static Table WriteTable(BlockData[][] cells, int columns, Func<bool, CheckBox> makeCheck)
+    {
+        var table = new Table { CellSpacing = 0, FontSize = 13, Margin = new Thickness(0, 3, 0, 6), BorderThickness = new Thickness(1, 1, 0, 0) };
+        table.SetResourceReference(Block.BorderBrushProperty, "ThemeEdge");
+        // Proportional columns keep the whole table inside the note instead of running past its edge.
+        static string TextOf(BlockData[] content) => string.Concat(content.Select(block =>
+            string.Concat(block.Inlines?.Select(inline => inline.Text + " ") ?? []) + (block.Items is null ? "" : string.Concat(block.Items.Select(TextOf)))));
+        for (int column = 0; column < columns; column++)
+        {
+            double weight = 4;
+            for (int index = column; index < cells.Length; index += columns)
+            {
+                string text = TextOf(cells[index]).Trim();
+                int word = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(item => item.Length).DefaultIfEmpty(0).Max();
+                weight = Math.Max(weight, Math.Max(word + 1, Math.Min(text.Length, 28) * .55));
+            }
+            table.Columns.Add(new TableColumn { Width = new GridLength(weight, GridUnitType.Star) });
+        }
+        var group = new TableRowGroup();
+        for (int start = 0; start < cells.Length; start += columns)
+        {
+            var row = new TableRow();
+            for (int column = 0; column < columns && start + column < cells.Length; column++)
+            {
+                var cell = new TableCell { Padding = new Thickness(5, 3, 5, 3), BorderThickness = new Thickness(0, 0, 1, 1) };
+                cell.SetResourceReference(Block.BorderBrushProperty, "ThemeEdge");
+                cell.SetResourceReference(TextElement.BackgroundProperty, start == 0 ? "ThemeCellHead" : "ThemeCell");
+                Write(cell.Blocks, cells[start + column], makeCheck);
+                row.Cells.Add(cell);
+            }
+            group.Rows.Add(row);
+        }
+        table.RowGroups.Add(group);
+        return table;
     }
 
     public static byte[] ToPng(BitmapSource source)
@@ -120,7 +220,7 @@ internal static class StickyNoteContent
         return buffer.ToArray();
     }
 
-    public static InlineUIContainer ImageInline(byte[] png, TextPointer? position = null)
+    public static Floater ImageInline(byte[] png, TextPointer? position = null, double? width = null)
     {
         // WPF's restricted undo reader accepts standard Image/BitmapImage with
         // a URI, but cannot round-trip private decoders, streams or custom UI.
@@ -137,11 +237,23 @@ internal static class StickyNoteContent
         double scale = Math.Min(1, Math.Min(220d / bitmap.PixelWidth, 145d / bitmap.PixelHeight));
         image.Width = bitmap.PixelWidth * scale;
         image.Height = bitmap.PixelHeight * scale;
+        if (width is { } custom)
+        {
+            image.Width = custom > 0 && !double.IsInfinity(custom) ? custom : image.Width;
+            image.Height = image.Width * bitmap.PixelHeight / bitmap.PixelWidth;
+        }
         System.Windows.Automation.AutomationProperties.SetName(image, "Изображение в заметке");
-        var inline = position is null ? new InlineUIContainer(image) : new InlineUIContainer(image, position);
-        inline.BaselineAlignment = BaselineAlignment.Center;
-        return inline;
+        var block = new BlockUIContainer(image) { Margin = new Thickness(0), Padding = new Thickness(0) };
+        var floater = position is null ? new Floater(block) : new Floater(block, position);
+        floater.HorizontalAlignment = HorizontalAlignment.Left;
+        floater.Width = image.Width;
+        floater.Padding = new Thickness(0);
+        floater.Margin = new Thickness(0, 0, 8, 0);
+        return floater;
     }
+
+    private static InlineData ReadImage(Image image) =>
+        new("image", Png: ImagePng(image), Width: !double.IsNaN(image.Width) && !double.IsInfinity(image.Width) ? image.Width : null);
 
     private static byte[] ImagePng(Image image)
     {

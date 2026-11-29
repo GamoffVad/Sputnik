@@ -10,11 +10,9 @@ internal static class RoundedWindow
 {
     public const double Radius = 12;
 
-    public static void Apply(Window window, Border frame)
+    public static void Apply(Window window, Border frame, bool useWindowMaterial = true)
     {
-        // Settings and notes are opaque surfaces. Avoid layered HWNDs here:
-        // their dirty-region updates can leave stale stripes over live controls.
-        // Keep per-pixel transparency only for the pet and its spheres.
+        // Opaque panels use the native window outline and optional DWM glass.
         window.AllowsTransparency = false;
         window.UseTheme(Window.BackgroundProperty, "Surface");
         window.ResizeMode = ResizeMode.NoResize;
@@ -38,7 +36,7 @@ internal static class RoundedWindow
         frame.Loaded += (_, _) => { UpdateShape(window, frame); ClipContent(); };
         window.SizeChanged += (_, _) => UpdateShape(window, frame);
         window.DpiChanged += (_, _) => window.Dispatcher.BeginInvoke(new Action(() => { UpdateShape(window, frame); ClipContent(); }));
-        WindowMaterial.Attach(window, frame);
+        if (useWindowMaterial) WindowMaterial.Attach(window, frame);
     }
 
     internal static void UpdateShape(Window window, Border frame)
@@ -49,15 +47,7 @@ internal static class RoundedWindow
         // leaves a rectangular backdrop behind the rounded WPF border. Let the
         // compositor clip both layers on Windows 11, using its 8-DIP radius.
         int preference = 2; // DWMWCP_ROUND
-        bool paper = window is StickyNoteWindow;
-        // Paper notes supply their own fine edge. A native region keeps DWM from
-        // adding the broad rounded-window shadow over the next note in a stack.
-        if (paper)
-        {
-            preference = 1; // DWMWCP_DONOTROUND: the region below owns the corners.
-            DwmSetWindowAttribute(source.Handle, 33, ref preference, sizeof(int));
-        }
-        if (!paper && DwmSetWindowAttribute(source.Handle, 33, ref preference, sizeof(int)) == 0)
+        if (DwmSetWindowAttribute(source.Handle, 33, ref preference, sizeof(int)) == 0)
         {
             SetWindowRgn(source.Handle, IntPtr.Zero, true);
             frame.CornerRadius = new CornerRadius(8);
@@ -65,14 +55,15 @@ internal static class RoundedWindow
         else
         {
             // Windows 7/10 have no DWM corner preference.
-            double radius = paper ? 8 : Radius;
+            double radius = Radius;
             frame.CornerRadius = new CornerRadius(radius);
             if (!GetWindowRect(source.Handle, out var bounds)) return;
             var scale = source.CompositionTarget.TransformToDevice;
             var region = CreateRoundRectRgn(0, 0, bounds.Right - bounds.Left + 1, bounds.Bottom - bounds.Top + 1,
                 (int)Math.Round(radius * 2 * scale.M11), (int)Math.Round(radius * 2 * scale.M22));
+            if (region == IntPtr.Zero) return;
             // Windows owns the region after a successful SetWindowRgn.
-            if (region != IntPtr.Zero && SetWindowRgn(source.Handle, region, true) == 0) DeleteObject(region);
+            if (SetWindowRgn(source.Handle, region, true) == 0) DeleteObject(region);
         }
         if (frame.Child is FrameworkElement content)
         {

@@ -209,6 +209,7 @@ internal sealed class DataTransfer(string directory)
             {
                 Require(note is not null && note.Id is { Length: > 0 and <= 120 } && note.Content is not null, "Проверьте структуру заметок.");
                 Require(new[] { note!.Left, note.Top, note.Width, note.Height }.All(number => number is null || !double.IsNaN(number.Value) && !double.IsInfinity(number.Value) && Math.Abs(number.Value) <= 100000), "Недопустимый размер или положение заметки.");
+                Require(note.FontSize is null or >= 8 and <= 48, "Недопустимый размер шрифта заметки.");
                 Require(note.Color is null or "yellow" or "pink" or "green" or "blue" or "purple", "Неизвестный цвет заметки.");
                 int total = 0;
                 void Blocks(StickyNoteContent.BlockData[] blocks, int depth)
@@ -216,12 +217,19 @@ internal sealed class DataTransfer(string directory)
                     Require(depth <= 12 && (total += blocks.Length) <= 10000, "Заметка слишком сложная.");
                     foreach (var block in blocks)
                     {
-                        Require(block is not null && block.Kind is "text" or "list", "Неизвестный блок заметки.");
-                        if (block!.Kind == "list") { Require(block.Items is not null, "Не заданы элементы списка."); foreach (var list in block.Items!) { Require(list is not null, "Повреждённый список."); Blocks(list!, depth + 1); } }
+                        Require(block is not null && block.Kind is "text" or "list" or "table" or "code", "Неизвестный блок заметки.");
+                        if (block!.Kind is "list" or "table")
+                        {
+                            Require(block.Items is not null, "Не заданы элементы списка.");
+                            if (block.Kind == "table") Require(block.Columns is >= 1 and <= 30 && block.Items!.Length is > 0 and <= 3000 && block.Items.Length % block.Columns == 0, "Повреждённая таблица в заметке.");
+                            foreach (var list in block.Items!) { Require(list is not null, "Повреждённый список."); Blocks(list!, depth + 1); }
+                        }
                         else foreach (var inline in block.Inlines ?? [])
                         {
                             Require(inline is not null && inline.Kind is "run" or "line" or "check" or "image", "Неизвестный элемент заметки.");
                             Require(inline!.Text is null || inline.Text.Length <= 200000, "Текст заметки слишком длинный.");
+                            Require(inline.Size is null or >= 6 and <= 72, "Недопустимый размер текста в заметке.");
+                            Require(inline.Width is null or > 0 and <= 100000, "Недопустимый размер изображения в заметке.");
                             if (inline.Kind == "image")
                             {
                                 byte[] png = inline.Png ?? [];

@@ -9,6 +9,22 @@ namespace Sputnik;
 
 public partial class MainWindow
 {
+    private const string ReminderCheckIcon = "M2 8L6 12L15 3";
+    private const string ReminderEditIcon = "M2 14L3 10L11 2L14 5L6 13Z M9 4L12 7";
+
+    private Button ReminderAction(string label, string icon, Action action, bool primary = false)
+    {
+        var button = WorkspaceUi.IconButton(label, icon, primary);
+        button.Width = button.Height = 28;
+        button.Padding = new Thickness(5);
+        button.Click += (_, _) =>
+        {
+            try { action(); }
+            catch (Exception error) { ShowError(error); }
+        };
+        return button;
+    }
+
     private static readonly (string Id, string Label)[] RepeatOptions =
     [
         ("none", "Без повтора"), ("5", "Каждые 5 минут"), ("10", "Каждые 10 минут"),
@@ -19,17 +35,18 @@ public partial class MainWindow
 
     private void ShowReminders()
     {
-        var page = PageFields("Напоминания", Button("Добавить", () => EditReminder(null), true), 18);
+        var page = PageFields("Напоминания", ReminderAction("Добавить напоминание", "M8 2V14 M2 8H14", () => EditReminder(null), true), 18);
         var reminders = WorkspaceData()["reminders"] as JsonArray ?? new JsonArray();
         foreach (var reminder in reminders.OfType<JsonObject>().OrderBy(ReminderScheduler.IsDone).ThenBy(ReminderScheduler.Due))
         {
             long timestamp = ReminderScheduler.Due(reminder);
             string detail = ReminderScheduler.AsLocalTime(timestamp)?.ToString("g") ?? "Укажите дату";
+            var edit = ReminderAction("Изменить напоминание", ReminderEditIcon, () => EditReminder(reminder));
             if (ReminderScheduler.IsDone(reminder))
-                Entry(page, Value(reminder, "title"), detail + " · Выполнено", Button("Изменить", () => EditReminder(reminder)));
+                Entry(page, Value(reminder, "title"), detail + " · Выполнено", edit);
             else
                 Entry(page, Value(reminder, "title"), detail,
-                    Button("Изменить", () => EditReminder(reminder)), Button("Готово", () =>
+                    edit, ReminderAction("Отметить выполненным", ReminderCheckIcon, () =>
                     {
                         ReminderScheduler.Update(Store, Value(reminder, "id"), "done");
                         OpenSection("reminders");
@@ -41,60 +58,73 @@ public partial class MainWindow
     internal void EditReminder(JsonObject? existing, string? noteId = null)
     {
         editing = true;
-        var root = Page(existing is null ? "Новое напоминание" : "Изменить напоминание",
-            Button("Назад", () => OpenSection("reminders")), 18);
-        var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-        DockPanel.SetDock(footer, Dock.Bottom);
-        root.Children.Add(footer);
+        bool isSaved = existing?["id"] is not null;
+        var actions = new StackPanel { Orientation = Orientation.Horizontal };
+        var root = Page(isSaved ? "Напоминание" : "Новое напоминание", actions, 17);
         var page = new StackPanel();
         root.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var initial = ReminderScheduler.AsLocalTime(ReminderScheduler.Due(existing)) ?? DateTime.Now.AddMinutes(10);
         var title = Input("Название", Value(existing, "title"), 120);
         title.Height = 32;
+        var titleField = new Grid { Margin = new Thickness(0, 0, 0, 6) };
+        titleField.Children.Add(title);
+        var prompt = Text("О чём напомнить?", "Muted", 13);
+        prompt.Margin = new Thickness(8, 0, 0, 0);
+        prompt.VerticalAlignment = VerticalAlignment.Center;
+        prompt.IsHitTestVisible = false;
+        void UpdatePrompt() => prompt.Visibility = title.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        title.TextChanged += (_, _) => UpdatePrompt();
+        UpdatePrompt();
+        titleField.Children.Add(prompt);
+        page.Children.Add(titleField);
         var date = new DatePicker
         {
             SelectedDate = initial.Date, FirstDayOfWeek = DayOfWeek.Monday,
-            Language = System.Windows.Markup.XmlLanguage.GetLanguage("ru-RU"), Height = 36,
+            Language = System.Windows.Markup.XmlLanguage.GetLanguage("ru-RU"), Height = 32, ToolTip = "Дата напоминания",
             SelectedDateFormat = DatePickerFormat.Short
         };
         AutomationProperties.SetName(date, "Дата");
-        var time = new TimePicker { Value = new TimeSpan(initial.Hour, initial.Minute, 0) };
-        var repeat = new ComboBox { MaxDropDownHeight = 325, Height = 32,
+        var time = new TimePicker { Height = 32, Value = new TimeSpan(initial.Hour, initial.Minute, 0) };
+        var repeat = new ComboBox { MaxDropDownHeight = 325, Height = 30, ToolTip = "Повтор напоминания",
             ItemsSource = RepeatOptions.Select(option => option.Label).ToArray() };
         AutomationProperties.SetName(repeat, "Повтор");
         repeat.SelectedIndex = Math.Max(0, Array.FindIndex(RepeatOptions, option => option.Id == Value(existing, "repeat")));
         var minutes = Input("Интервал в минутах", Value(existing, "repeatMinutes", "10"), 9);
-        minutes.Height = 32;
-        var custom = Labeled("Минут", minutes);
-        custom.Margin = new Thickness(8, 0, 0, 0);
-        var repeatRow = new Grid();
-        repeatRow.ColumnDefinitions.Add(new ColumnDefinition());
-        var intervalColumn = new ColumnDefinition { Width = new GridLength(0) };
-        repeatRow.ColumnDefinitions.Add(intervalColumn);
-        var repeatField = Labeled("Повтор", repeat);
-        repeatField.Margin = new Thickness(0);
-        repeatRow.Children.Add(repeatField);
-        Grid.SetColumn(custom, 1);
+        minutes.Height = 30;
+        var custom = new DockPanel { Width = 92, Margin = new Thickness(6, 0, 0, 0) };
+        var unit = Text("мин", "Muted", 12);
+        unit.VerticalAlignment = VerticalAlignment.Center;
+        unit.Margin = new Thickness(5, 0, 0, 0);
+        DockPanel.SetDock(unit, Dock.Right);
+        custom.Children.Add(unit);
+        custom.Children.Add(minutes);
+        var repeatRow = new DockPanel();
+        var repeatIcon = new System.Windows.Shapes.Path
+        {
+            Data = System.Windows.Media.Geometry.Parse("M2 7V6A3 3 0 0 1 5 3H14 M11 0L14 3L11 6 M14 9V10A3 3 0 0 1 11 13H2 M5 10L2 13L5 16"),
+            Width = 15, Height = 15, Stretch = System.Windows.Media.Stretch.Uniform, StrokeThickness = 1.5,
+            Margin = new Thickness(2, 0, 7, 0), VerticalAlignment = VerticalAlignment.Center, ToolTip = "Повтор",
+        };
+        repeatIcon.UseTheme(System.Windows.Shapes.Shape.StrokeProperty, "Muted");
+        repeatRow.Children.Add(repeatIcon);
+        DockPanel.SetDock(custom, Dock.Right);
         repeatRow.Children.Add(custom);
+        repeatRow.Children.Add(repeat);
         void UpdateRepeat()
         {
             bool show = repeat.SelectedIndex == RepeatOptions.Length - 1;
             custom.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            intervalColumn.Width = new GridLength(show ? 100 : 0);
         }
         repeat.SelectionChanged += (_, _) => UpdateRepeat();
         UpdateRepeat();
-        Field(page, "Название", title);
-        var schedule = new Grid();
+        var schedule = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         schedule.ColumnDefinitions.Add(new ColumnDefinition());
         schedule.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 142 });
-        var dateField = Labeled("Дата", date);
-        dateField.Margin = new Thickness(0, 0, 8, 7);
-        schedule.Children.Add(dateField);
-        var timeField = Labeled("Время", time);
-        Grid.SetColumn(timeField, 1);
-        schedule.Children.Add(timeField);
+        date.Margin = new Thickness(0, 0, 6, 0);
+        schedule.Children.Add(date);
+        Grid.SetColumn(time, 1);
+        schedule.Children.Add(time);
         page.Children.Add(schedule);
 
         var shortcuts = new WrapPanel { Margin = new Thickness(0, 0, 0, 7) };
@@ -122,7 +152,7 @@ public partial class MainWindow
 
         var status = Status(11);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Assertive);
-        footer.Children.Add(status);
+        page.Children.Add(status);
         void Invalid(string message, UIElement input)
         {
             status.Text = message;
@@ -136,7 +166,7 @@ public partial class MainWindow
         date.DateValidationError += (_, e) => { e.ThrowException = false; status.Text = "Укажите существующую дату."; };
 
         string id = Value(existing, "id", Guid.NewGuid().ToString());
-        var save = Button("Сохранить", () =>
+        var save = ReminderAction("Сохранить", ReminderCheckIcon, () =>
         {
             string label = title.Text.Trim();
             if (label.Length == 0) { Invalid("Введите название напоминания.", title); return; }
@@ -164,24 +194,22 @@ public partial class MainWindow
             Desktop?.ResetReminder(id);
             OpenSection("reminders");
         }, true);
-        save.Height = 34;
         save.IsDefault = true;
-        AutomationProperties.SetName(save, "Сохранить");
-        var buttons = new Grid();
-        buttons.ColumnDefinitions.Add(new ColumnDefinition());
-        buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        buttons.Children.Add(save);
-        var secondary = existing is null ? Button("Отмена", () => OpenSection("reminders")) : Button("Удалить", () =>
+        actions.Children.Add(ReminderAction("Назад без сохранения", "M10 2L4 8L10 14", () => OpenSection("reminders")));
+        if (isSaved)
         {
-            UpdateWorkspace(state => { var items = Items(state, "reminders"); items.Remove(items.FirstOrDefault(item => Value(item, "id") == id)); });
-            Desktop?.ResetReminder(id);
-            OpenSection("reminders");
-        });
-        secondary.Height = 34;
-        secondary.Margin = new Thickness(8, 0, 0, 0);
-        Grid.SetColumn(secondary, 1);
-        buttons.Children.Add(secondary);
-        footer.Children.Add(buttons);
+            var delete = ReminderAction("Удалить напоминание", "M2 4H14 M6 4V2H10V4 M4 5L5 14H11L12 5 M7 7V12 M9 7V12", () =>
+            {
+                UpdateWorkspace(state => { var items = Items(state, "reminders"); items.Remove(items.FirstOrDefault(item => Value(item, "id") == id)); });
+                Desktop?.ResetReminder(id);
+                OpenSection("reminders");
+            });
+            delete.Margin = new Thickness(4, 0, 0, 0);
+            actions.Children.Add(delete);
+        }
+        save.Margin = new Thickness(4, 0, 0, 0);
+        actions.Children.Add(save);
+        title.Loaded += (_, _) => title.Focus();
     }
 }
 

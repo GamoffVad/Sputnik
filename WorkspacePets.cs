@@ -162,32 +162,14 @@ public partial class MainWindow
     {
         var clip = (pet["animations"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault() ?? throw new InvalidDataException("Нет движений.");
         var neutral = (clip["neutral"] ?? pet["neutral"]) as JsonObject;
-        if (neutral is not null) return PortraitBounds(DesktopPetWindow.ReadSheet(Path.Combine(root, Value(neutral, "file"))));
+        if (neutral is not null) return PetFrames.PortraitBounds(DesktopPetWindow.ReadSheet(Path.Combine(root, Value(neutral, "file"))));
         string file = Value(clip, "file");
         if (file.Length == 0) file = Value((clip["sheets"] as JsonArray)?.FirstOrDefault(), "file");
         var bitmap = DesktopPetWindow.ReadSheet(Path.Combine(root, file));
         int width = clip["frameWidth"]?.GetValue<int>() ?? bitmap.PixelWidth;
         int height = clip["frameHeight"]?.GetValue<int>() ?? bitmap.PixelHeight;
         var first = new CroppedBitmap(bitmap, new Int32Rect(0, 0, width, height)); first.Freeze();
-        return PortraitBounds(first);
-    }
-
-    private static BitmapSource PortraitBounds(BitmapSource source)
-    {
-        BitmapSource bitmap = source.Format == PixelFormats.Bgra32 || source.Format == PixelFormats.Pbgra32
-            ? source : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
-        int width = bitmap.PixelWidth, height = bitmap.PixelHeight, stride = width * 4;
-        var pixels = new byte[stride * height]; bitmap.CopyPixels(pixels, stride, 0);
-        int left = width, right = -1, top = height, bottom = -1;
-        for (int y = 0; y < height; y++)
-        for (int x = 0; x < width; x++)
-            if (pixels[y * stride + x * 4 + 3] > 8)
-            { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
-        if (right < left) return DesktopPetWindow.DetachBitmap(source);
-        left = Math.Max(0, left - 4); top = Math.Max(0, top - 4);
-        right = Math.Min(width - 1, right + 4); bottom = Math.Min(height - 1, bottom + 4);
-        var result = new CroppedBitmap(bitmap, new Int32Rect(left, top, right - left + 1, bottom - top + 1));
-        result.Freeze(); return DesktopPetWindow.DetachBitmap(result);
+        return PetFrames.PortraitBounds(first);
     }
 
     private void SelectPet(string id, bool themed) => UpdateWorkspace(current =>

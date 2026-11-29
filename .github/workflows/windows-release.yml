@@ -98,7 +98,7 @@ jobs:
             }
           }
           $source = "artifacts/release/Sputnik-$env:APP_VERSION-Windows-source.zip"
-          git archive --format=zip -o $source HEAD -- ':(top,glob)*.cs' ':(top,glob)*.xaml' Sputnik.csproj Sputnik.ico Components wwwroot/assets/klyaksa wwwroot/assets/pets.json wwwroot/assets/icon-catalog.json wwwroot/assets/LUCIDE-LICENSE.txt installer tests/notification-check tests/memory-check tests/pet-removal-check tests/application-icons-check tests/eagle-check tests/beat-package-check tests/tray-check tests/playback-controls-check "docs/releases/$env:APP_VERSION.md" docs/fixes/windows-memory.md README.md .gitignore .gitattributes
+          git archive --format=zip -o $source HEAD -- ':(top,glob)*.cs' ':(top,glob)*.xaml' Sputnik.csproj Sputnik.ico Components wwwroot/assets/klyaksa wwwroot/assets/pets.json wwwroot/assets/icon-catalog.json wwwroot/assets/LUCIDE-LICENSE.txt installer tests/notification-check tests/memory-check tests/pet-removal-check tests/application-icons-check tests/eagle-check tests/beat-package-check tests/tray-check tests/playback-controls-check tests/note-snapping-check "docs/releases/$env:APP_VERSION.md" docs/fixes/windows-memory.md README.md .gitignore .gitattributes
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($env:INCLUDE_PETS -eq 'true') { & ./installer/Build-Pet-Packages.ps1 -OutputDir artifacts/release }
           Get-ChildItem artifacts/release -File | Sort-Object Name | ForEach-Object {

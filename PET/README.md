@@ -2,7 +2,7 @@
 
 Каталог соответствует установленной библиотеке на 27 ноября 2026 года: **12 питомцев**, включая встроенную Кляксу.
 
-[Спутник для Windows](https://github.com/GamoffVad/Sputnik/releases/tag/v1.3.28.37) · [Спутник для macOS](https://github.com/GamoffVad/Sputnik/releases/tag/macos-v0.2.7) · [Каталог JSON](catalog.json) · [Проверка](validation.json)
+[Спутник для Windows](https://github.com/GamoffVad/Sputnik/releases/tag/v1.3.28.42) · [Спутник для macOS](https://github.com/GamoffVad/Sputnik/releases/tag/macos-v0.2.7) · [Каталог JSON](catalog.json) · [Проверка](validation.json)
 
 Скачайте `.pet`, затем выберите **Питомцы → плюс → файл → Установить питомца**. Все PNG перенесены из установленной библиотеки побайтово. Настройки, заметки и данные подключения в пакеты не входят.
 

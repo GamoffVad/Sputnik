@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.ComponentModel;
 using System.IO;
 using System.Text.Json;
-using System.Windows.Documents;
 
 namespace Sputnik;
 
@@ -52,11 +51,22 @@ internal sealed class NoteSharing(string directory)
         }
     }
 
-    public static void Open(Channel channel, FlowDocument document)
+    public static string Text(System.Windows.Documents.FlowDocument document) => new NoteShareMessage(document).Text;
+
+    public static void Open(Channel channel, NoteShareMessage message)
     {
-        string text = Text(document);
-        if (text.Length == 0) throw new InvalidOperationException("Добавьте текст в заметку.");
-        var (target, fallback) = Targets(channel, text);
+        if (string.IsNullOrWhiteSpace(message.Text)) throw new InvalidOperationException("Добавьте текст в заметку.");
+        var (target, fallback) = Targets(channel, message.HasFormatting ? "" : message.Text.Trim());
+        if (message.HasFormatting)
+        {
+            // MAX requires text for :share. Open its chat list for a rich paste instead.
+            if (CurrentTemplate(channel).Template == Max) target = "https://web.max.ru/";
+            try { System.Windows.Clipboard.SetDataObject(message.ClipboardData(), true); }
+            catch (System.Runtime.InteropServices.ExternalException error)
+            {
+                throw new InvalidOperationException("Буфер обмена занят. Попробуйте поделиться заметкой ещё раз.", error);
+            }
+        }
         try { Launch(target); }
         catch (Win32Exception error) when (fallback is not null && error.NativeErrorCode is (1155 or 2 or 3))
         {
@@ -78,44 +88,6 @@ internal sealed class NoteSharing(string directory)
     }
 
     private static void Launch(string target) => Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
-
-    public static string Text(FlowDocument document)
-    {
-        var lines = new List<string>();
-        // TextRange on a paragraph inside a WPF List includes the generated
-        // marker. Read its inlines so our explicit list prefix appears once.
-        string InlineText(InlineCollection inlines) => string.Concat(inlines.Select(inline => inline switch
-        {
-            Run run => run.Text,
-            Span span => InlineText(span.Inlines),
-            LineBreak => Environment.NewLine,
-            _ => "",
-        }));
-        void Read(BlockCollection blocks, string prefix)
-        {
-            foreach (var block in blocks)
-            {
-                switch (block)
-                {
-                    case Paragraph paragraph:
-                        string check = paragraph.Inlines.FirstInline is InlineUIContainer { Child: System.Windows.Controls.CheckBox box }
-                            ? box.IsChecked == true ? "[x] " : "[ ] " : "";
-                        lines.Add(prefix + check + InlineText(paragraph.Inlines));
-                        break;
-                    case List list:
-                        int index = 1;
-                        foreach (var item in list.ListItems)
-                            Read(item.Blocks, list.MarkerStyle == System.Windows.TextMarkerStyle.Decimal ? $"{index++}. " : "• ");
-                        break;
-                    case Section section:
-                        Read(section.Blocks, prefix);
-                        break;
-                }
-            }
-        }
-        Read(document.Blocks, "");
-        return string.Join(Environment.NewLine, lines).Trim();
-    }
 
     internal static string BuildUri(Channel channel, string title, string text)
     {

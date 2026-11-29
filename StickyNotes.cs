@@ -9,7 +9,7 @@ namespace Sputnik;
 internal sealed class StickyNotes(string directory, Action<Window> position, Action settings)
 {
     internal sealed record Note(string Id, StickyNoteContent.BlockData[] Content, double? Left = null, double? Top = null,
-        string? Color = null, double? Width = null, double? Height = null, bool Pinned = false, bool Ruled = false);
+        string? Color = null, double? Width = null, double? Height = null, bool Pinned = false, bool Ruled = true, double? FontSize = null);
     private readonly string path = Path.Combine(directory, "notes.json");
     private readonly List<Note> notes = Load(directory);
     private readonly Dictionary<string, StickyNoteWindow> windows = [];
@@ -25,7 +25,10 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         foreach (var block in blocks)
         {
             if (block.Inlines is { } inlines) yield return string.Concat(inlines.Select(item => item.Text ?? (item.Kind == "check" ? item.Checked ? "[x] " : "[ ] " : item.Kind == "image" ? "[Изображение]" : "")));
-            if (block.Items is { } items) foreach (var line in items.SelectMany(Lines)) yield return line;
+            if (block.Kind == "table" && block.Items is { } cells && block.Columns > 0)
+                for (int start = 0; start < cells.Length; start += block.Columns)
+                    yield return string.Join(" | ", cells.Skip(start).Take(block.Columns).Select(cell => string.Join(" ", Lines(cell))));
+            else if (block.Items is { } items) foreach (var line in items.SelectMany(Lines)) yield return line;
         }
     }
     internal void OpenById(string id)
@@ -144,7 +147,13 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
             notes[index] = previous with { Ruled = ruled };
             try { Save(); }
             catch { notes[index] = previous; throw; }
-        }, Arrange);
+        }, Arrange, note.FontSize ?? 13, size =>
+        {
+            int index = notes.FindIndex(item => item.Id == note.Id);
+            if (index < 0) return;
+            notes[index] = notes[index] with { FontSize = size };
+            Save();
+        }, windows.Values);
         var area = SystemParameters.WorkArea;
         var desktop = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
             SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
@@ -169,7 +178,6 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
             }
         }
         windows.Add(note.Id, window);
-        NoteSnapping.Attach(window, () => windows.Values);
         var savePosition = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         void PersistPosition()
         {

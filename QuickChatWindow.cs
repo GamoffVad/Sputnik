@@ -12,6 +12,7 @@ namespace Sputnik;
 
 internal sealed class QuickChatWindow : Window
 {
+    private const double DefaultWidth = 276, ComposeHeight = 38;
     private readonly TextBox input;
     private readonly Border frame;
     private readonly Action<Window> position;
@@ -37,8 +38,8 @@ internal sealed class QuickChatWindow : Window
         this.openFull = openFull;
         this.send = send;
         Title = "Быстрый чат Спутника";
-        Width = 300;
-        Height = 44;
+        Width = DefaultWidth;
+        Height = ComposeHeight;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;
         ShowInTaskbar = false;
@@ -88,7 +89,7 @@ internal sealed class QuickChatWindow : Window
             input.Focus();
             return;
         }
-        var row = new DockPanel { Tag = "compose", Margin = new Thickness(10, 4, 4, 4) };
+        var row = new DockPanel { Tag = "compose", Margin = new Thickness(8, 2, 3, 2) };
         var submit = submitButton = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon, true);
         submit.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
         submit.Click += async (_, _) => await Submit();
@@ -106,7 +107,7 @@ internal sealed class QuickChatWindow : Window
             Source = input, Converter = new HintVisibility()
         });
         row.Children.Add(field);
-        Present(row, 300, 44);
+        Present(row, DefaultWidth, ComposeHeight);
         Activate();
         input.Focus();
     }
@@ -160,7 +161,7 @@ internal sealed class QuickChatWindow : Window
         }
         waitingSurface ??= new Window
         {
-            Title = "Ожидание ответа Спутника", Width = 65, Height = 30,
+            Title = "Ожидание ответа Спутника", Width = 56, Height = 26,
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
             AllowsTransparency = true, Background = Brushes.Transparent,
             ShowInTaskbar = false, ShowActivated = false, Topmost = Topmost
@@ -178,8 +179,8 @@ internal sealed class QuickChatWindow : Window
         var text = WorkspaceUi.MessageText(answer);
         AutomationProperties.SetName(text, "Ответ модели");
         var measure = new TextBlock { Text = answer, FontFamily = FontFamily, FontSize = text.FontSize, TextWrapping = TextWrapping.Wrap };
-        measure.Measure(new Size(276, double.PositiveInfinity));
-        var stack = new DockPanel { Margin = new Thickness(10, 6, 10, 10) };
+        measure.Measure(new Size(DefaultWidth - 18, double.PositiveInfinity));
+        var stack = new DockPanel { Margin = new Thickness(8, 4, 8, 6) };
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         header.Background = Brushes.Transparent;
         header.Cursor = Cursors.SizeAll;
@@ -231,8 +232,8 @@ internal sealed class QuickChatWindow : Window
         var layer = new Grid();
         layer.Children.Add(stack);
         layer.Children.Add(grip);
-        double width = answerSize?.Width ?? 300;
-        double height = answerSize?.Height ?? Compatibility.Clamp(measure.DesiredSize.Height + 54, 78, 195);
+        double width = answerSize?.Width ?? DefaultWidth;
+        double height = answerSize?.Height ?? Compatibility.Clamp(measure.DesiredSize.Height + 48, 72, 180);
         Present(layer, width, height);
     }
 
@@ -249,8 +250,8 @@ internal sealed class QuickChatWindow : Window
         ShowActivated = child is DockPanel { Tag: "compose" };
         frame.Child = child;
         bool loading = child is StackPanel;
-        MinWidth = loading ? 65 : 220;
-        MinHeight = loading ? 30 : child is DockPanel { Tag: "compose" } ? 44 : 78;
+        MinWidth = loading ? 56 : 210;
+        MinHeight = loading ? 26 : child is DockPanel { Tag: "compose" } ? ComposeHeight : 72;
         Width = width;
         Height = height;
         position(this);

@@ -70,7 +70,7 @@ public partial class MainWindow
         text.FontWeight = FontWeights.SemiBold;
         text.Margin = new Thickness(0, 0, 0, 3);
         AutomationProperties.SetLabeledBy(input, text);
-        var field = new StackPanel { Margin = new Thickness(0, 0, 0, 7) };
+        var field = new StackPanel { Margin = new Thickness(0, 0, 0, 5) };
         field.Children.Add(text);
         field.Children.Add(input);
         return field;
@@ -151,8 +151,8 @@ public partial class MainWindow
 
     private DockPanel Page(string title, UIElement? action = null, double titleSize = 22)
     {
-        var root = new DockPanel { Margin = new Thickness(14, 10, 14, 12) };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
+        var root = new DockPanel { Margin = new Thickness(10, 7, 10, 8) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
         if (action is not null)
         {
             if (action is FrameworkElement element)

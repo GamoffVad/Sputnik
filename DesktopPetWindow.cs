@@ -509,6 +509,12 @@ internal sealed class DesktopPetWindow : Window
             UsePet(builtins[0], Assets);
             return;
         }
+        if ((neutralFrame ?? displayedFrame) is { } frame)
+        {
+            double scale = Math.Min(1, 224d / Math.Max(frame.PixelWidth, frame.PixelHeight));
+            var thumbnail = scale < 1 ? new TransformedBitmap(frame, new ScaleTransform(scale, scale)) : frame;
+            Application.Current.Resources[StickyNoteWindow.PetPortraitMaskKey] = PetFrames.PortraitMask(thumbnail);
+        }
         groundLevel = ReferenceGround(selected);
         if (anchor is { } fixedAnchor)
         {
@@ -797,6 +803,43 @@ internal sealed record PetViewport(double X, double Y, double Width, double Heig
 
 internal static class PetFrames
 {
+    internal static ImageBrush PortraitMask(BitmapSource thumbnail)
+    {
+        var portrait = new FormatConvertedBitmap(PortraitBounds(thumbnail), PixelFormats.Bgra32, null, 0);
+        int stride = portrait.PixelWidth * 4;
+        var pixels = new byte[stride * portrait.PixelHeight];
+        portrait.CopyPixels(pixels, stride, 0);
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            double luminance = (.2126 * pixels[i + 2] + .7152 * pixels[i + 1] + .0722 * pixels[i]) / 255;
+            // Shadows carry more ink. Keep a faint outline even on white fur.
+            pixels[i + 3] = (byte)Math.Round(pixels[i + 3] * (1 - .85 * luminance));
+            pixels[i] = pixels[i + 1] = pixels[i + 2] = 255;
+        }
+        var mask = BitmapSource.Create(portrait.PixelWidth, portrait.PixelHeight, 96, 96, PixelFormats.Bgra32, null, pixels, stride);
+        var brush = new ImageBrush(mask) { Stretch = Stretch.Uniform, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Bottom };
+        brush.Freeze();
+        return brush;
+    }
+
+    internal static BitmapSource PortraitBounds(BitmapSource source)
+    {
+        BitmapSource bitmap = source.Format == PixelFormats.Bgra32 || source.Format == PixelFormats.Pbgra32
+            ? source : new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        int width = bitmap.PixelWidth, height = bitmap.PixelHeight, stride = width * 4;
+        var pixels = new byte[stride * height]; bitmap.CopyPixels(pixels, stride, 0);
+        int left = width, right = -1, top = height, bottom = -1;
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+            if (pixels[y * stride + x * 4 + 3] > 8)
+            { left = Math.Min(left, x); right = Math.Max(right, x); top = Math.Min(top, y); bottom = Math.Max(bottom, y); }
+        if (right < left) return DesktopPetWindow.DetachBitmap(source);
+        left = Math.Max(0, left - 4); top = Math.Max(0, top - 4);
+        right = Math.Min(width - 1, right + 4); bottom = Math.Min(height - 1, bottom + 4);
+        var result = new CroppedBitmap(bitmap, new Int32Rect(left, top, right - left + 1, bottom - top + 1));
+        result.Freeze(); return DesktopPetWindow.DetachBitmap(result);
+    }
+
     public static ImageSource Present(BitmapSource frame, PetViewport? viewport)
     {
         if (viewport is null) return frame;

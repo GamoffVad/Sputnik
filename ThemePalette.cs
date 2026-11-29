@@ -55,6 +55,10 @@ internal static class ThemePalette
         Put("Line", Mix(surface, ink, .20));
         Put("Field", Mix(surface, ink, .045));
         Put("Raised", Mix(surface, ink, .09));
+        // Semi-opaque fills: table cells hide the notebook ruling behind them while staying a little see-through.
+        Put("Cell", Color.FromArgb(0xDD, surface.R, surface.G, surface.B));
+        var head = Mix(surface, ink, .08);
+        Put("CellHead", Color.FromArgb(0xE6, head.R, head.G, head.B));
         Put("Hover", Mix(surface, accent, .18));
         Put("AccentInk", accentInk);
         Put("AccentHover", Mix(accent, accentInk, .12));

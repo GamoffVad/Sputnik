@@ -19,8 +19,8 @@
     <Setter Property="Background" Value="{DynamicResource ThemeRaised}"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="Padding" Value="10,3"/>
-    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Padding" Value="8,2"/>
+    <Setter Property="MinHeight" Value="25"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
@@ -61,12 +61,12 @@
 
   <Style x:Key="SputnikSettingsToggle" TargetType="{x:Type CheckBox}" BasedOn="{StaticResource SputnikControl}">
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="MinHeight" Value="64"/>
+    <Setter Property="MinHeight" Value="54"/>
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type CheckBox}">
           <Border x:Name="Face" Background="{DynamicResource ThemeField}" BorderBrush="Transparent"
-                  BorderThickness="1" CornerRadius="8" Padding="10">
+                  BorderThickness="1" CornerRadius="8" Padding="8">
             <DockPanel>
               <Border x:Name="Track" DockPanel.Dock="Right" Width="36" Height="20" CornerRadius="10"
                       Background="{DynamicResource ThemeRaised}" Margin="12,0,0,0" VerticalAlignment="Center">
@@ -94,7 +94,7 @@
   <Style x:Key="SputnikSegment" TargetType="{x:Type RadioButton}" BasedOn="{StaticResource SputnikControl}">
     <Setter Property="Foreground" Value="{DynamicResource ThemeMuted}"/>
     <Setter Property="Cursor" Value="Hand"/>
-    <Setter Property="Padding" Value="10,5"/>
+    <Setter Property="Padding" Value="8,3"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
     <Setter Property="Template">
@@ -138,8 +138,8 @@
     <Setter Property="Background" Value="{DynamicResource ThemeField}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource ThemeLine}"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="Padding" Value="9,3"/>
-    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Padding" Value="7,2"/>
+    <Setter Property="MinHeight" Value="27"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
 

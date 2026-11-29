@@ -5,6 +5,7 @@
       <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="Components/Controls.xaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <ImageBrush x:Key="NotePetPortraitMask"/>
     </ResourceDictionary>
   </Application.Resources>
 </Application>

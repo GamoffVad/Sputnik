@@ -77,7 +77,7 @@ static class Check
             using var scheduler = (IDisposable)Scheduler();
             var reminder = Reminder("7777"); Write(reminder);
             var shortNotice = Notice(scheduler, reminder);
-            Assert(shortNotice.Width == 360 && shortNotice.Height is > 130 and < 230, "Notification expanded to settings size");
+            Assert(shortNotice.Width == 328 && shortNotice.Height is > 100 and < 210, "Notification expanded to settings size");
             foreach (var button in Find<Button>(shortNotice))
             {
                 var bounds = button.TransformToAncestor(shortNotice).TransformBounds(new Rect(button.RenderSize));
@@ -95,7 +95,7 @@ static class Check
             Assert(Saved()["due"]!.GetValue<long>() > DateTimeOffset.Now.AddMinutes(9).ToUnixTimeMilliseconds(), "Snooze did not save");
             reminder = Reminder("Позвонить в мастерскую и согласовать время доставки заказа на следующую неделю"); Write(reminder);
             var longNotice = Notice(scheduler, reminder);
-            Assert(longNotice.Height > shortNotice.Height && longNotice.Height <= 360, "Long text sizing failed");
+            Assert(longNotice.Height > shortNotice.Height && longNotice.Height <= 320, "Long text sizing failed");
             Render(longNotice, Path.Combine(data, "reminder-long.png"));
             Click(Button(longNotice, "Готово"));
             Assert(Saved()["done"]!.GetValue<bool>(), "Done did not save");
@@ -117,7 +117,7 @@ static class Check
             foreach (string caption in new[] { "Готово", "На 10 мин" })
             {
                 var bounds = Button(overflow, caption).TransformToAncestor(overflow).TransformBounds(new Rect(Button(overflow, caption).RenderSize));
-                Assert(bounds.Bottom <= overflow.ActualHeight && overflow.Height <= 360, "Overflow or error clipped action");
+                Assert(bounds.Bottom <= overflow.ActualHeight && overflow.Height <= 320, "Overflow or error clipped action");
             }
             overflow.Close();
             Call(controls, "ShowMenu", "Праздничная ёлка", false);
@@ -131,7 +131,7 @@ static class Check
             Assert(versionLabel.TransformToAncestor(menu).Transform(new Point()).Y < 30, "Version is not at the top");
             Render(menu, Path.Combine(data, "context-menu.png"));
             var besideMenu = Notice(scheduler, Reminder("Проверить напоминание рядом с открытым меню"));
-            Assert(besideMenu.Width == 360 && besideMenu.Height < 280, "Menu placement expanded notification");
+            Assert(besideMenu.Width == 328 && besideMenu.Height < 280, "Menu placement expanded notification");
             besideMenu.Close();
             if (args.Length > 1)
             {

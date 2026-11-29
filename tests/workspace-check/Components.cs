@@ -220,10 +220,12 @@ partial class Check
         ((CheckBox)((InlineUIContainer)paragraph.Inlines.FirstInline).Child).IsChecked=true;
         var list=new System.Windows.Documents.List(new ListItem(new Paragraph(new Run("List item")))) { MarkerStyle=TextMarkerStyle.Decimal }; editor.Document.Blocks.Add(list);
         byte[] png=(byte[])Invoke(T("StickyNoteContent"),"ToPng",BitmapSource.Create(2,2,96,96,PixelFormats.Bgra32,null,new byte[16],8));
-        paragraph.Inlines.Add((InlineUIContainer)Invoke(T("StickyNoteContent"),"ImageInline",png,null!));
+        paragraph.Inlines.Add((Floater)Invoke(T("StickyNoteContent"),"ImageInline",png,null!,null!));
         var grip=Find<Thumb>(note).Single(t=>AutomationProperties.GetName(t)=="Изменить размер заметки");
         double width=note.Width,height=note.Height;
+        grip.RaiseEvent(new DragStartedEventArgs(0,0) { RoutedEvent=Thumb.DragStartedEvent });
         grip.RaiseEvent(new DragDeltaEventArgs(45,35) { RoutedEvent=Thumb.DragDeltaEvent }); Layout(note);
+        grip.RaiseEvent(new DragCompletedEventArgs(45,35,false) { RoutedEvent=Thumb.DragCompletedEvent });
         Assert(Math.Abs(note.Width-width-45)<1 && Math.Abs(note.Height-height-35)<1,$"Note drag resize: {width}x{height} -> {note.Width}x{note.Height}");
         grip.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(note),0,Key.Right) { RoutedEvent=Keyboard.KeyDownEvent });
         Assert(Math.Abs(note.Width-width-55)<1,"Note keyboard resize");
@@ -231,7 +233,7 @@ partial class Check
         Assert(note.Topmost,"Note pin"); Render(note,"note-formatted-resized"); note.Close();
         string savedNote=File.ReadAllText(Path.Combine(data,"notes.json"));
         Assert(new[]{"\"Bold\":true","\"Italic\":true","\"Underline\":true","\"Strike\":true","\"Checked\":true","\"Numbered\":true","\"Png\":","\"Pinned\":true"}.All(savedNote.Contains),"Rich formatting persistence");
-        Invoke(notes,"Show",false); note=Note(); Layout(note);
+        Invoke(notes,"Show"); note=Note(); Layout(note);
         Assert(Math.Abs(note.Width-width-55)<1 && Math.Abs(note.Height-height-35)<1 && note.Topmost,"Note size/pin reopen");
         string shareText=(string)Invoke(T("NoteSharing"),"Text",Find<RichTextBox>(note).Single().Document);
         Assert(shareText.Contains("[x]") && shareText.Contains("1. List item") && shareText.Contains("QA formatted text"),"Rich note text export: "+shareText);

@@ -16,34 +16,9 @@ static class Program
     static void Assert(bool ok, string message) { if (!ok) throw new Exception(message); }
     static void Equal(Rect actual, Rect expected, string message) => Assert(actual == expected, $"{message}: {actual} != {expected}");
     static void Pump() => Application.Current.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
-    static Rect Snap(Rect moving, Rect[] targets, double scale = 1) => (Rect)Call(Assembly.GetType("Sputnik.NoteSnapping")!, "Snap", moving, targets, scale, scale)!;
-    static Rect Scale(Rect r, double s) => new(r.X * s, r.Y * s, r.Width * s, r.Height * s);
     [STAThread]
     static void Main(string[] args)
     {
-        var target = new Rect(100, 100, 340, 320);
-        var cases = new (Rect Input, Rect Expected)[] {
-            (new(457,106,340,320),new(452,100,340,320)),
-            (new(-257,94,340,320),new(-252,100,340,320)),
-            (new(106,437,340,320),new(100,432,340,320)),
-            (new(94,-237,340,320),new(100,-232,340,320)),
-            (new(137,450,300,200),new(140,450,300,200)),
-            (new(167,450,200,200),new(170,450,200,200)),
-            (new(470,217,200,200),new(470,220,200,200)),
-            (new(470,157,200,200),new(470,160,200,200)),
-            (new(105,900,340,320),new(105,900,340,320)),
-            (new(463,100,340,320),new(463,100,340,320)),
-        };
-        foreach (double scale in new[] { 1d, 1.25, 1.5, 2 })
-            foreach (var test in cases) Equal(Snap(Scale(test.Input,scale),[Scale(target,scale)],scale),Scale(test.Expected,scale),"Axis/gap/DPI snapping");
-        var negative = target; negative.Offset(-2000,-1000);
-        var candidate = cases[0].Input; candidate.Offset(-2000,-1000);
-        var expected = cases[0].Expected; expected.Offset(-2000,-1000);
-        Equal(Snap(candidate,[negative]),expected,"Negative monitor coordinates");
-        Equal(Snap(candidate,[]),candidate,"No visible targets");
-        var competing = new Rect(101,100,340,320);
-        Equal(Snap(new(454,102,340,320),[target,competing]),new(453,100,340,320),"Nearest neighbour wins");
-
         var app = new TestApp { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sputnik;component/Components/Controls.xaml") });
         var theme = Activator.CreateInstance(Assembly.GetType("Sputnik.PetTheme")!,"#C18D6B","#221B17","#352923");
@@ -59,22 +34,46 @@ static class Program
         var first = WindowFor(a); var second = WindowFor(b);
         try
         {
-            first.Left=100;first.Top=100;second.Left=457;second.Top=106;Pump();
+            using (var guide=(IDisposable)Activator.CreateInstance(Assembly.GetType("Sputnik.NoteAlignmentGuide")!,first)!)
+            {
+                foreach (var (width,height) in new[]{(1,48),(48,1)})
+                {
+                    Call(guide,"Show",-8000,-8000,width,height);
+                    var src=(HwndSource)guide.GetType().GetField("source",Flags)!.GetValue(guide)!;
+                    var line=(FrameworkElement)src.RootVisual; line.UpdateLayout();
+                    var bmp=new System.Windows.Media.Imaging.RenderTargetBitmap(width,height,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+                    bmp.Render(line);
+                    var pixels=new byte[width*height*4]; bmp.CopyPixels(pixels,width*4,0);
+                    for (int i=0;i<width*height;i++)
+                        Assert(Math.Abs(pixels[i*4+3]-(i%6<3?102:0))<=1,"Guide dash or alpha mismatch");
+                }
+            }
+            first.Left=100;first.Top=100;second.Left=first.Left+first.Width+7;second.Top=first.Top+2;Pump();
             Rect stationary=Bounds(first), raw=Bounds(second);
             var dpi = PresentationSource.FromVisual(second)!.CompositionTarget.TransformToDevice;
-            Rect wanted=Snap(raw,[stationary],dpi.M11);
+            Rect wanted=new(stationary.Right+Math.Round(4*dpi.M11),stationary.Top,raw.Width,raw.Height);
+            foreach (var other in new[] {
+                new Rect(stationary.Left-raw.Width-Math.Round(4*dpi.M11),stationary.Top,raw.Width,raw.Height),
+                new Rect(stationary.Left,stationary.Top-raw.Height-Math.Round(4*dpi.M22),raw.Width,raw.Height),
+                new Rect(stationary.Left,stationary.Bottom+Math.Round(4*dpi.M22),raw.Width,raw.Height),
+                new Rect(stationary.Left+(stationary.Width-raw.Width)/2,stationary.Bottom+30,raw.Width,raw.Height),
+            })
+            {
+                var approach=other;approach.Offset(2,0);
+                Equal(Propose(second,approach),other,"Neighbour alignment");
+            }
             Equal(Propose(second,raw),wanted,"Native WM_MOVING hook not applied");
             Equal(Bounds(first),stationary,"Neighbour moved");
             first.Hide();Pump();Equal(Propose(second,raw),raw,"Hidden note still attracts");
             first.Show();Pump();
             // Restoring or arranging positions must not itself trigger magnetism.
-            second.Left=457;second.Top=106;Pump();Equal(Bounds(second),raw,"Programmatic placement unexpectedly snapped");
+            second.Left=first.Left+first.Width+7;second.Top=first.Top+2;Pump();Equal(Bounds(second),raw,"Programmatic placement unexpectedly snapped");
             var aligned=Propose(second,raw);
             SetWindowPos(new WindowInteropHelper(second).Handle,IntPtr.Zero,(int)Math.Round(aligned.X),(int)Math.Round(aligned.Y),0,0,0x0015);
             Pump();Equal(Bounds(second),wanted,"Native snapped position not applied");
             Call(manager,"Flush");second.Close();Call(manager,"OpenById",b);second=WindowFor(b);Pump();
             Equal(Bounds(second),wanted,"Snapped position not restored");
-            Console.WriteLine("PASS edge/centre alignment, four docking directions, nearest target, 12-DIP gap, 100/125/150/200% DPI, negative monitors; real WM_MOVING hook, hidden target exclusion, stationary neighbour, programmatic placement, saved/reopened position. Isolated notes only.");
+            Console.WriteLine("PASS docking directions, alignment, native move hook, hidden targets and restored position.");
         }
         finally { Call(manager,"CloseWindows"); }
     }

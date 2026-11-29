@@ -67,6 +67,7 @@ internal sealed class DesktopControls : IDisposable
     private readonly MouseHook mouseCallback;
     private IntPtr hook;
     private Window? menu;
+    private Size contextSize = new(220, 420);
     private readonly Dictionary<string, Button> menuItems = [];
     internal bool HasContextMenu => menu is { IsVisible: true };
     private QuickChatWindow? quickChat;
@@ -268,59 +269,47 @@ internal sealed class DesktopControls : IDisposable
         CloseMenu();
         var stack = new StackPanel();
         stack.Children.Add(AppVersion.MenuLabel());
-        var header = new DockPanel { LastChildFill = true };
-        var dismiss = new Button
-        {
-            Width = 30, Height = 30, Content = "×", FontSize = 16, ToolTip = "Закрыть меню",
-            Template = RowTemplate(), Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-        };
-        dismiss.UseTheme(Control.ForegroundProperty, "Ink");
-        AutomationProperties.SetName(dismiss, "Закрыть меню");
-        dismiss.Click += (_, _) => CloseMenu();
-        DockPanel.SetDock(dismiss, Dock.Right);
-        header.Children.Add(dismiss);
-        menuTitle = new TextBlock { Text = name, FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(12, 6, 8, 9) };
+        menuTitle = new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 3, 8, 5) };
         menuTitle.UseTheme(TextBlock.ForegroundProperty, "Accent");
-        header.Children.Add(menuTitle);
-        stack.Children.Add(header);
+        stack.Children.Add(menuTitle);
 
         for (int index = 0; index < Entries.Length; index++)
         {
             if (index == 5 || index == Entries.Length - 1)
             {
-                var divider = new Border { Height = 1, Margin = new Thickness(11, 6, 11, 6) };
+                var divider = new Border { Height = 1, Margin = new Thickness(9, 3, 9, 3) };
                 divider.UseTheme(Border.BackgroundProperty, "Edge");
                 stack.Children.Add(divider);
             }
             var (label, action, icon, hint) = Entries[index];
-            var row = new Grid { Margin = new Thickness(11, 0, 11, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(31) });
+            var row = new Grid { Margin = new Thickness(9, 0, 9, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(23) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             var mark = Glyph(icon);
             mark.HorizontalAlignment = HorizontalAlignment.Left;
+            mark.Width = mark.Height = 15;
             row.Children.Add(mark);
-            var caption = new TextBlock { Text = label, FontSize = 13.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var caption = new TextBlock { Text = label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             caption.UseTheme(TextBlock.ForegroundProperty, "Ink");
             Grid.SetColumn(caption, 1);
             row.Children.Add(caption);
             var status = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             Grid.SetColumn(status, 2);
             row.Children.Add(status);
-            var shortcut = new TextBlock { Text = hint, FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            var shortcut = new TextBlock { Text = hint, FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
             shortcut.UseTheme(TextBlock.ForegroundProperty, "Muted");
             status.Children.Add(shortcut);
             if (action == "notes")
             {
-                notesCheck = new TextBlock { FontSize = 15, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                notesCheck = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
                 notesCheck.UseTheme(TextBlock.ForegroundProperty, "Accent");
                 SetNotesChecked(notesVisible);
                 status.Children.Add(notesCheck);
             }
             var button = new Button
             {
-                Height = 31, Content = row, Template = RowTemplate(), Cursor = Cursors.Hand,
+                Height = 24, MinHeight = 24, Content = row, Template = RowTemplate(), Cursor = Cursors.Hand,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
             };
             AutomationProperties.SetName(button, label);
@@ -337,14 +326,30 @@ internal sealed class DesktopControls : IDisposable
             stack.Children.Add(button);
         }
 
-        stack.Width = 252;
-        var content = new Viewbox { Child = stack, StretchDirection = StretchDirection.DownOnly, VerticalAlignment = VerticalAlignment.Top };
-        var frame = new Border { Child = content, Padding = new Thickness(8), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12) };
+        stack.Width = 200;
+        // Size the window to the menu itself instead of a per-row estimate, so no empty space is left below the last item.
+        stack.Measure(new Size(stack.Width, double.PositiveInfinity));
+        contextSize = new Size(stack.Width + 10, Math.Ceiling(stack.DesiredSize.Height) + 10);
+        var content = new Grid();
+        content.Children.Add(new Viewbox { Child = stack, StretchDirection = StretchDirection.DownOnly,
+            VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4) });
+        var dismiss = new Button
+        {
+            Width = 24, Height = 24, MinHeight = 24, Content = "×", FontSize = 14, ToolTip = "Закрыть меню", TabIndex = 0,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
+            Template = RowTemplate(), Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Center,
+            VerticalContentAlignment = VerticalAlignment.Center,
+        };
+        dismiss.UseTheme(Control.ForegroundProperty, "Ink");
+        AutomationProperties.SetName(dismiss, "Закрыть меню");
+        dismiss.Click += (_, _) => CloseMenu();
+        content.Children.Add(dismiss);
+        var frame = new Border { Child = content, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10) };
         frame.UseTheme(Border.BackgroundProperty, "Surface");
         frame.UseTheme(Border.BorderBrushProperty, "Edge");
-        menu = FloatingWindow(frame, 270, 84 + Entries.Length * 31, activate: true);
-        menu.MinWidth = 240;
-        menu.MinHeight = 240;
+        menu = FloatingWindow(frame, contextSize.Width, contextSize.Height, activate: true);
+        menu.MinWidth = 180;
+        menu.MinHeight = 180;
         menu.UseTheme(Window.FontFamilyProperty, "Font");
         menu.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) CloseMenu(); };
         PositionPanel(menu, "context");
@@ -397,19 +402,18 @@ internal sealed class DesktopControls : IDisposable
         Rect area = WorkArea();
         var size = section switch
         {
-            "context" => (270d, 105d + Entries.Length * 31),
-            "calendar" => (560d, 570d),
-            "tools" or "note-list" or "dates" or "notifications" or "commands" or "focus" or "profiles" or "sync" or "modules" => (480d, 500d),
-            "sticky" => (340d, 320d),
-            "motion" => (426d, Math.Min(480d, 151d + 36d * Math.Max(1, (pet as DesktopPetWindow)?.AnimationCount ?? 0))),
-            "manage" => (404d, 370d),
-            "theme" => (404d, 480d),
-            "pets" => (438d, 438d),
-            "favorites" => (454d, 410d),
-            "model" => (438d, 400d),
-            "reminders" => (438d, 348d),
-            "sharing" => (430d, 354d),
-            _ => (450d, 438d),
+            "context" => (contextSize.Width, contextSize.Height),
+            "calendar" => (520d, 510d),
+            "tools" or "note-list" or "dates" or "notifications" or "commands" or "focus" or "profiles" or "sync" or "modules" => (450d, 450d),
+            "motion" => (400d, Math.Min(438d, 140d + 33d * Math.Max(1, (pet as DesktopPetWindow)?.AnimationCount ?? 0))),
+            "manage" => (378d, 332d),
+            "theme" => (378d, 432d),
+            "pets" => (410d, 394d),
+            "favorites" => (428d, 370d),
+            "model" => (410d, 360d),
+            "reminders" => (376d, 242d),
+            "sharing" => (404d, 324d),
+            _ => (420d, 394d),
         };
         if (section == "sticky" || window is NotificationWindow)
         {
@@ -657,7 +661,7 @@ internal sealed class DesktopControls : IDisposable
             var center = pet.PointToScreen(new Point(bounds.Left - pet.Left + bounds.Width / 2, bounds.Top - pet.Top + bounds.Height / 2));
             monitor = MonitorFromPoint(new NativePoint { X = (int)Math.Round(center.X), Y = (int)Math.Round(center.Y) }, 2);
         }
-        if (!TryWorkArea(monitor, out var work)) return SystemParameters.WorkArea;
+        if (!DesktopMonitor.TryWorkArea(monitor, out var work)) return SystemParameters.WorkArea;
         Point top = pet.PointFromScreen(new Point(work.Left, work.Top));
         Point bottom = pet.PointFromScreen(new Point(work.Right, work.Bottom));
         return new Rect(new Point(pet.Left + top.X, pet.Top + top.Y), new Size(bottom.X - top.X, bottom.Y - top.Y));
@@ -670,14 +674,6 @@ internal sealed class DesktopControls : IDisposable
     internal static Rect ScalePetBounds(Rect frame, Rect content) =>
         new(frame.Left + frame.Width * content.X, frame.Top + frame.Height * content.Y,
             frame.Width * content.Width, frame.Height * content.Height);
-
-    private static bool TryWorkArea(IntPtr monitor, out NativeRect work)
-    {
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        bool found = monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info);
-        work = info.Work;
-        return found;
-    }
 
     private IntPtr MousePressed(int code, IntPtr message, IntPtr data)
     {
@@ -874,10 +870,6 @@ internal sealed class DesktopControls : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativePoint { public int X, Y; }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeRect { public int Left, Top, Right, Bottom; }
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo { public int Size; public NativeRect Bounds, Work; public int Flags; }
 
     [DllImport("user32.dll")] private static extern IntPtr SetWindowsHookEx(int id, MouseHook callback, IntPtr module, uint thread);
     [DllImport("user32.dll")] private static extern bool UnhookWindowsHookEx(IntPtr handle);
@@ -888,7 +880,6 @@ internal sealed class DesktopControls : IDisposable
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr handle, out uint processId);
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(NativePoint point, uint flags);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out NativePoint point);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetMonitorInfo(IntPtr handle, ref MonitorInfo info);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")] private static extern int GetWindowLong(IntPtr handle, int index);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] private static extern int SetWindowLong(IntPtr handle, int index, int value);
 }

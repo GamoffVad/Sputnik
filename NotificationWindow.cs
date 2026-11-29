@@ -14,8 +14,8 @@ internal sealed class NotificationWindow : Window
         Action? open = null, string openLabel = "Открыть заметку")
     {
         Title = heading + " Спутника";
-        Width = 360;
-        MaxHeight = 360;
+        Width = 328;
+        MaxHeight = 320;
         ShowInTaskbar = false;
         ShowActivated = false;
         WindowStyle = WindowStyle.None;
@@ -25,8 +25,8 @@ internal sealed class NotificationWindow : Window
         this.UseTheme(FontFamilyProperty, "Font");
         this.UseTheme(ForegroundProperty, "Ink");
 
-        var body = new StackPanel { Margin = new Thickness(18, 14, 18, 18) };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
+        var body = new StackPanel { Margin = new Thickness(13, 9, 13, 12) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
         var close = WorkspaceUi.IconButton("Закрыть уведомление (Esc)", "M4 4 L12 12 M12 4 L4 12");
         close.Width = close.Height = 28;
         close.Padding = new Thickness(0);
@@ -89,15 +89,15 @@ internal sealed class NotificationWindow : Window
             link.Click += (_, _) => Run(open, false);
             content.Children.Add(link);
         }
-        body.Children.Add(new ScrollViewer { Content = content, MaxHeight = 220,
+        body.Children.Add(new ScrollViewer { Content = content, MaxHeight = 210,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false });
-        var actions = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+        var actions = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         actions.ColumnDefinitions.Add(new ColumnDefinition());
         actions.ColumnDefinitions.Add(new ColumnDefinition());
         foreach (var (caption, command, column) in new[] { ("Готово", "done", 0), ("На 10 мин", "snooze", 1) })
         {
-            var button = new Button { Content = caption, Height = 36,
+            var button = new Button { Content = caption, Height = 30,
                 Margin = column == 0 ? new Thickness(0, 0, 5, 0) : new Thickness(5, 0, 0, 0) };
             if (column == 0) button.SetResourceReference(StyleProperty, "SputnikPrimaryButton");
             AutomationProperties.SetName(button, caption);
