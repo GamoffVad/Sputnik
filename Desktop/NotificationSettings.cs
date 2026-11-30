@@ -4,15 +4,17 @@ namespace Sputnik;
 
 internal static class NotificationSettings
 {
-    internal static bool IsQuiet(string directory, DateTimeOffset now)
+    internal static bool IsQuiet(string directory, DateTimeOffset now) =>
+        IsQuiet(FeatureFiles.Object(directory, "notification-settings.json"), now);
+
+    internal static bool IsQuiet(JsonObject preferences, DateTimeOffset now)
     {
-        var preferences = FeatureFiles.Object(directory, "notification-settings.json");
         if (preferences["manual"]?.GetValue<bool>() == true &&
             (preferences["until"] is null || preferences["until"]!.GetValue<long>() > now.ToUnixTimeMilliseconds())) return true;
         if (preferences["schedule"]?.GetValue<bool>() != true) return false;
         int start = preferences["start"]?.GetValue<int>() ?? 1320, end = preferences["end"]?.GetValue<int>() ?? 540;
         if (start is < 0 or > 1439 || end is < 0 or > 1439) throw new InvalidOperationException("Неверное расписание тихих часов.");
-        var days = (preferences["days"] as JsonArray)?.Select(v => v!.GetValue<int>()).ToArray() ?? [0,1,2,3,4,5,6];
+        var days = (preferences["days"] as JsonArray)?.Select(v => v!.GetValue<int>()).ToArray() ?? [0, 1, 2, 3, 4, 5, 6];
         var local = now.LocalDateTime; int minute = local.Hour * 60 + local.Minute;
         if (start == end) return days.Contains((int)local.DayOfWeek);
         return start < end ? days.Contains((int)local.DayOfWeek) && minute >= start && minute < end

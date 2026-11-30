@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Media.Imaging;
@@ -64,6 +67,14 @@ internal sealed class DataTransfer(string directory)
         Sync(root, kinds);
     }
 
+    private static readonly ConcurrentDictionary<string, (DateTime WriteUtc, string Hash)> SyncCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static string DataHash(JsonNode? data)
+    {
+        using var sha = SHA256.Create();
+        return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(data?.ToJsonString() ?? "null")));
+    }
+
     internal static void SyncAll(string root) => Sync(root, Kinds);
     private static void Sync(string root, IEnumerable<string> kinds)
     {
@@ -74,8 +85,20 @@ internal sealed class DataTransfer(string directory)
             {
                 var package = transfer.Create(kind);
                 string path = Path.Combine(root, FileName(kind));
-                if (File.Exists(path) && JsonNode.Parse(File.ReadAllText(path))?["data"]?.ToJsonString() == package["data"]?.ToJsonString()) continue;
+                string hash = DataHash(package["data"]);
+                if (File.Exists(path))
+                {
+                    DateTime writeUtc = File.GetLastWriteTimeUtc(path);
+                    if (SyncCache.TryGetValue(path, out var cached) && cached.WriteUtc == writeUtc && cached.Hash == hash)
+                        continue;
+                    if (DataHash(JsonNode.Parse(File.ReadAllText(path))?["data"]) == hash)
+                    {
+                        SyncCache[path] = (writeUtc, hash);
+                        continue;
+                    }
+                }
                 Write(path, package.ToJsonString(Pretty));
+                SyncCache[path] = (File.GetLastWriteTimeUtc(path), hash);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or System.Security.SecurityException)
             { App.WriteDiagnostic("data-files", error.GetType().Name); }
