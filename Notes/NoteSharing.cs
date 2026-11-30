@@ -33,9 +33,17 @@ internal sealed class NoteSharing(string directory)
     public void Save(Channel[] channels)
     {
         Validate(channels);
-        string temporary = FilePath + ".tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(channels));
-        Compatibility.ReplaceFile(temporary, FilePath);
+        string temporary = FilePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, JsonSerializer.Serialize(channels));
+            Compatibility.ReplaceFile(temporary, FilePath);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+        }
         DataTransfer.SyncFor(FilePath);
     }
 

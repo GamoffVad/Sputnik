@@ -18,9 +18,17 @@ internal sealed class WorkspaceStore(string directory)
 
     internal static void SaveJson(string path, string content)
     {
-        string temporary = path + ".tmp";
-        File.WriteAllText(temporary, content, Encoding.UTF8);
-        Compatibility.ReplaceFile(temporary, path);
+        string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temporary, content, Encoding.UTF8);
+            Compatibility.ReplaceFile(temporary, path);
+        }
+        finally
+        {
+            if (File.Exists(temporary))
+                File.Delete(temporary);
+        }
         DataTransfer.SyncFor(path);
     }
 

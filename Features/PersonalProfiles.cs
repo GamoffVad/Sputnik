@@ -36,7 +36,9 @@ internal sealed class PersonalProfiles(string directory)
         if (name.Trim().Length is < 1 or > 60)
             throw new InvalidOperationException("Название профиля — от 1 до 60 символов.");
         var value = Load();
-        value["items"]!.AsArray().First(i => i!["id"]!.ToString() == id)!["name"] = name.Trim();
+        var item = value["items"]!.AsArray().FirstOrDefault(i => i!["id"]!.ToString() == id)
+            ?? throw new InvalidOperationException("Профиль не найден.");
+        item["name"] = name.Trim();
         FeatureFiles.Write(directory, "profiles.json", value);
     }
     internal void Delete(string id)

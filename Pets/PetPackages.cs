@@ -25,12 +25,20 @@ internal static class PetPackages
             archive.Entries.Sum(entry => entry.Length) > PackageLimit)
             throw new InvalidDataException("Пакет слишком велик.");
 
-        var entries = archive.Entries.ToDictionary(entry => entry.FullName, StringComparer.Ordinal);
+        var entries = new Dictionary<string, ZipArchiveEntry>(StringComparer.Ordinal);
+        foreach (var item in archive.Entries)
+        {
+            if (entries.ContainsKey(item.FullName))
+                throw new InvalidDataException("В пакете повторяются имена файлов.");
+            entries[item.FullName] = item;
+        }
         if (!entries.TryGetValue("manifest.json", out var entry) || entry.Length > 65536)
             throw new InvalidDataException("В пакете нет допустимого manifest.json.");
 
-        using var stream = entry.Open();
-        var manifest = JsonNode.Parse(stream)?.AsObject() ?? throw new InvalidDataException("Некорректный манифест.");
+        JsonObject manifest;
+        using (var raw = entry.Open())
+        using (var buffered = ReadBounded(raw, 65536))
+            manifest = JsonNode.Parse(buffered)?.AsObject() ?? throw new InvalidDataException("Некорректный манифест.");
         int version = manifest["schemaVersion"]?.GetValue<int>() ?? 0;
         if (version is not (1 or 2 or 3))
             throw new InvalidDataException("Поддерживаются пакеты версий 1, 2 и 3.");
@@ -155,7 +163,9 @@ internal static class PetPackages
             !entries.TryGetValue(file, out var image))
             throw new InvalidDataException("Укажите корректный путь к PNG.");
         string target = Path.Combine(workspace, asset);
-        image.ExtractToFile(target);
+        using (var source = image.Open())
+        using (var destination = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            CopyBounded(source, destination, Limit);
         using var png = File.OpenRead(target);
         var frame = new PngBitmapDecoder(png, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
         if (frame.PixelWidth > 8192 || frame.PixelHeight > 8192 || (long)frame.PixelWidth * frame.PixelHeight > 32_000_000)
@@ -257,11 +267,41 @@ internal static class PetPackages
         {
             string file = Path.Combine(directory, "pet.json");
             if (!File.Exists(file)) continue;
-            var pet = JsonNode.Parse(File.ReadAllText(file))!.AsObject();
-            if (pet["id"]?.GetValue<string>() is string id && bundledIds.Contains(id)) continue;
-            pets.Add(pet);
+            try
+            {
+                var pet = JsonNode.Parse(File.ReadAllText(file))?.AsObject();
+                if (pet is null) continue;
+                if (pet["id"]?.GetValue<string>() is string id && bundledIds.Contains(id)) continue;
+                pets.Add(pet);
+            }
+            catch (Exception error) when (error is IOException or JsonException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                App.WriteDiagnostic("pet-library", Path.GetFileName(directory) + ": " + error.Message);
+            }
         }
         return pets;
+    }
+
+    private static MemoryStream ReadBounded(Stream source, long maxBytes)
+    {
+        var output = new MemoryStream();
+        CopyBounded(source, output, maxBytes);
+        output.Position = 0;
+        return output;
+    }
+
+    private static void CopyBounded(Stream source, Stream destination, long maxBytes)
+    {
+        var buffer = new byte[81920];
+        long total = 0;
+        int read;
+        while ((read = source.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            total += read;
+            if (total > maxBytes)
+                throw new InvalidDataException("Пакет слишком велик.");
+            destination.Write(buffer, 0, read);
+        }
     }
 
     private static bool IsBundled(string id) => ReadBundledIds().Contains(id);
