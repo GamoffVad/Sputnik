@@ -13,6 +13,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Sputnik.UnitTests" />
     <Content Include="wwwroot/assets/**/*" CopyToOutputDirectory="PreserveNewest"/>
     <Content Include="licenses/**/*" CopyToOutputDirectory="PreserveNewest"/>
     <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />

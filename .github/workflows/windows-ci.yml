@@ -1,0 +1,58 @@
+name: Windows — CI build and unit tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '*.cs'
+      - '*.xaml'
+      - 'Sputnik.csproj'
+      - '.editorconfig'
+      - 'Core/**'
+      - 'Desktop/**'
+      - 'Pets/**'
+      - 'Notes/**'
+      - 'Features/**'
+      - 'Workspace/**'
+      - 'Components/**'
+      - 'tests/Sputnik.UnitTests/**'
+      - '.github/workflows/windows-ci.yml'
+  pull_request:
+    paths:
+      - '*.cs'
+      - '*.xaml'
+      - 'Sputnik.csproj'
+      - '.editorconfig'
+      - 'Core/**'
+      - 'Desktop/**'
+      - 'Pets/**'
+      - 'Notes/**'
+      - 'Features/**'
+      - 'Workspace/**'
+      - 'Components/**'
+      - 'tests/Sputnik.UnitTests/**'
+      - '.github/workflows/windows-ci.yml'
+
+concurrency:
+  group: windows-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Windows 10/11 (net10.0-windows)
+        run: dotnet build Sputnik.csproj -c Release --nologo
+      - name: Run headless unit tests
+        run: dotnet test tests/Sputnik.UnitTests/Sputnik.UnitTests.csproj -c Release --nologo
+      - name: Build Windows 7 SP1 x64 (net48)
+        run: dotnet build Sputnik.csproj -c Release -p:Win7=true -p:PlatformTarget=x64 -p:BaseIntermediateOutputPath=artifacts/win7/obj-x64/ --nologo
+      - name: Build Windows 7 SP1 x86 (net48)
+        run: dotnet build Sputnik.csproj -c Release -p:Win7=true -p:PlatformTarget=x86 -p:BaseIntermediateOutputPath=artifacts/win7/obj-x86/ --nologo

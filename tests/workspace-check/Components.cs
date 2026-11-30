@@ -104,7 +104,13 @@ partial class Check
     }
     static object Invoke(object target, string method, params object[] args)
     {
-        try { return (target is Type t ? t : target.GetType()).GetMethod(method, Flags | BindingFlags.Static)!.Invoke(target is Type ? null : target,args)!; }
+        try
+        {
+            var type = target is Type t ? t : target.GetType();
+            var candidates = type.GetMethods(Flags | BindingFlags.Static).Where(m => m.Name == method).ToArray();
+            var match = candidates.Length == 1 ? candidates[0] : candidates.Single(m => m.GetParameters().Length == args.Length);
+            return match.Invoke(target is Type ? null : target, args)!;
+        }
         catch(TargetInvocationException ex) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException!).Throw(); throw; }
     }
     static void Assert(bool condition, string name) { if(!condition) throw new Exception(name); }
@@ -176,12 +182,12 @@ partial class Check
 
         // Reminder editor and scheduler: no actual user reminders involved.
         Open("reminders"); Click("Добавить напоминание"); Layout(window);
-        Input("Название").Text="QA reminder"; Input("Время (ЧЧ:ММ)").Text="12:34";
+        Input("Название").Text="QA reminder"; Find<Sputnik.TimePicker>(window).Single().Value=new TimeSpan(12,34,0);
         Find<ComboBox>(window).Single().SelectedIndex=11; Input("Интервал в минутах").Text="7";
         Click("Сохранить"); Layout(window);
         var reminder=State()["reminders"]![0]!.AsObject();
         Assert(reminder["repeat"]!.ToString()=="custom" && reminder["repeatMinutes"]!.GetValue<int>()==7,"Reminder custom interval");
-        Click("Изменить"); Layout(window); Input("Название").Text="QA edited"; Click("Сохранить"); Layout(window);
+        Click("Изменить напоминание"); Layout(window); Input("Название").Text="QA edited"; Click("Сохранить"); Layout(window);
         var state=State(); state["reminders"]![0]!["due"]=DateTimeOffset.UtcNow.AddMinutes(-20).ToUnixTimeMilliseconds(); Write(state);
         var scheduler=Activator.CreateInstance(T("ReminderScheduler"),Flags,null,new object[]{data,new Action<Window>(w=>{w.Left=200;w.Top=200;})},null)!;
         try
@@ -201,7 +207,7 @@ partial class Check
             }
         }
         finally { ((IDisposable)scheduler).Dispose(); }
-        Open("reminders"); Click("Изменить"); Layout(window); Click("Удалить");
+        Open("reminders"); Click("Изменить напоминание"); Layout(window); Click("Удалить напоминание");
         Assert(State()["reminders"]!.AsArray().Count==0,"Reminder delete");
         Console.WriteLine("PASS reminders: create/edit/delete, custom interval, real notification, snooze, six recurrence variants.");
 
@@ -245,7 +251,9 @@ partial class Check
         var sharingPopup=Find<Popup>(note).Single(p=>p.IsOpen);
         Assert(Find<Button>(sharingPopup.Child).Count()>=3,"Note share popup"); sharingPopup.IsOpen=false;
         Find<Button>(note).Single(b=>AutomationProperties.GetName(b)=="Действия с заметкой").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Find<Button>(menu.Child).Single(b=>AutomationProperties.GetName(b)=="Удалить заметку").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Find<Button>(menu.Child).Single(b=>AutomationProperties.GetName(b)=="Удалить заметку").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(note);
+        var deletePopup=Find<Popup>(note).Single(p=>p.IsOpen);
+        Find<Button>(deletePopup.Child).Single(b=>AutomationProperties.GetName(b)=="Удалить навсегда").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(JsonNode.Parse(File.ReadAllText(Path.Combine(data,"notes.json")))!.AsArray().Count==0,"Note deletion");
         Console.WriteLine("PASS notes: four formatting buttons, checklist, numbered list/image serialization, mouse/keyboard resize, pin/color, close/reopen, share popup, deletion.");
 
@@ -262,13 +270,13 @@ partial class Check
         foreach(string template in new[]{"javascript:{text}","http://example.test/?text={text}","https://example.test/{text}","https://user:pass@example.test/?t={text}","https://example.test/"})
             Reject(()=>Invoke(T("NoteSharing"),"BuildUri",Activator.CreateInstance(channelType,"QA",template)!,"Title","Text"),template);
         Console.WriteLine("PASS sharing: three channel URI encodings, local persistence, five invalid templates; no messages sent.");
-        Open("sharing"); Click("Добавить"); Layout(window);
+        Open("sharing"); Click("Добавить канал"); Layout(window);
         Input("Название").Text="QA channel"; Input("Ссылка для отправки").Text="https://example.test/?text={text}"; Click("Сохранить"); Layout(window);
         Assert(((Array)Invoke(sharing,"Load")).Length==4,"Channel UI add");
-        Find<Button>(window).Last(b=>Equals(b.Content,"Изменить")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(window);
+        Click("Изменить канал «QA channel»"); Layout(window);
         Input("Название").Text="QA channel renamed"; Click("Сохранить"); Layout(window);
         Assert(Find<TextBlock>(window).Any(t=>t.Text=="QA channel renamed"),"Channel UI edit");
-        Find<Button>(window).Last(b=>Equals(b.Content,"Изменить")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(window); Click("Удалить");
+        Click("Изменить канал «QA channel renamed»"); Layout(window); Click("Удалить");
         Assert(((Array)Invoke(sharing,"Load")).Length==3,"Channel UI delete");
         Open("favorites"); Click("Добавить сайт, программу или файл"); Layout(window);
         void Escape()=>window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(window),0,Key.Escape){RoutedEvent=Keyboard.PreviewKeyDownEvent});
@@ -330,7 +338,8 @@ partial class Check
         Open("chat"); var send=(Task<string>)Call("SendChat","QA delayed question"); Open("theme"); window.Focus(); Layout(window); baseline=Pixels(host);
         completion.SetResult(Response("{\"choices\":[{\"message\":{\"content\":\"QA delayed answer\"}}]}")); Pump(send); Layout(window);
         Assert(Pixels(host).SequenceEqual(baseline),"Late chat response painted over appearance");
-        Assert(State()["messages"]!.AsArray().Last()!["content"]!.ToString()=="QA delayed answer","Late response not saved");
+        var activeChat=(JsonObject)Invoke(Activator.CreateInstance(T("ChatHistory"),data)!,"Active");
+        Assert(activeChat["messages"]!.AsArray().Last()!["content"]!.ToString()=="QA delayed answer","Late response not saved");
         Console.WriteLine("PASS API: encrypted key, success/401/invalid JSON/malformed schemas, model catalog fallback/dedup, delayed chat response isolated from Appearance.");
 
         var petType=T("PetPackages"); string pending=Path.Combine(data,"preview"), library=Path.Combine(data,"pets"); Directory.CreateDirectory(library);
@@ -428,7 +437,8 @@ partial class Check
         {
             Invoke(quick,"Compose"); Layout(quick); Find<TextBox>(quick).Single().Text="QA";
             var submit=(Task)Invoke(quick,"Submit"); Layout(quick);
-            Assert(Find<StackPanel>(quick).Any(p=>AutomationProperties.GetName(p)=="Ожидание ответа"),"Quick waiting state");
+            var waitingSurface=(Window)quick.GetType().GetProperty("VisibleSurface",Flags)!.GetValue(quick)!; Layout(waitingSurface);
+            Assert(Find<StackPanel>(waitingSurface).Any(p=>AutomationProperties.GetName(p)=="Ожидание ответа"),"Quick waiting state");
             Invoke(quick,"Dismiss"); answer.SetResult("QA answer"); Pump(submit); Assert(!quick.IsVisible,"Dismissed quick chat reopened on late reply");
             answer=new(); Invoke(quick,"Compose"); Layout(quick); Find<TextBox>(quick).Single().Text="QA error";
             submit=(Task)Invoke(quick,"Submit"); answer.SetException(new HttpRequestException("QA offline")); Pump(submit); Layout(quick);
