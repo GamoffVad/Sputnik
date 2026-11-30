@@ -111,8 +111,11 @@ public partial class MainWindow : Window
     }
 
     internal static bool IsApplicationTarget(string path) =>
-        Compatibility.IsFullyQualifiedPath(path) && File.Exists(path) &&
+        IsFileTarget(path) &&
         Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsFileTarget(string path) =>
+        Compatibility.IsFullyQualifiedPath(path) && File.Exists(path);
 
     internal static void OpenTarget(string kind, string target)
     {
@@ -122,8 +125,8 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Браузер не может открыть этот адрес.");
             target = website.AbsoluteUri;
         }
-        else if (kind != "app" || !IsApplicationTarget(target))
-            throw new InvalidOperationException("Выберите существующее приложение Windows (.exe).");
+        else if (kind != "app" || !IsFileTarget(target))
+            throw new InvalidOperationException("Выберите существующий файл, программу или ярлык.");
 
         Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
@@ -131,8 +134,12 @@ public partial class MainWindow : Window
     private static string WebsiteAddress(string address)
     {
         address = address.Trim();
-        if (address.StartsWith("//", StringComparison.Ordinal)) return "https:" + address;
-        return address.IndexOf("://", StringComparison.Ordinal) >= 0 ? address : "https://" + address;
+        if (address.StartsWith("//", StringComparison.Ordinal)) address = address[2..];
+        if (address.IndexOf("://", StringComparison.Ordinal) >= 0) return address;
+        if (Uri.TryCreate("http://" + address, UriKind.Absolute, out var local) &&
+            (local.IsLoopback || local.Host.Equals("0.0.0.0", StringComparison.Ordinal) || local.Host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)))
+            return "http://" + address;
+        return "https://" + address;
     }
 
     private static Uri HttpUri(string address)

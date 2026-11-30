@@ -25,7 +25,7 @@ internal sealed class NoteAlignmentGuide(Window owner) : IDisposable
             };
             source = new HwndSource(parameters) { SizeToContent = SizeToContent.Manual };
             var brush = owner.TryFindResource("ThemeAccent") as Brush ?? SystemColors.HighlightBrush;
-            source.RootVisual = new DashedLine(brush) { Opacity = .4, IsHitTestVisible = false };
+            source.RootVisual = new DashedLine(brush) { IsHitTestVisible = false };
         }
         const int noActivateFlag = 0x10, showWindow = 0x40;
         if (SetWindowPos(source.Handle, new IntPtr(-1), x, y, width, height, noActivateFlag | showWindow))
@@ -38,13 +38,31 @@ internal sealed class NoteAlignmentGuide(Window owner) : IDisposable
         {
             double w = RenderSize.Width, h = RenderSize.Height;
             if (w <= 0 || h <= 0) return;
-            var pen = new Pen(ink, Math.Min(w, h))
+            double thickness = Math.Max(1, Math.Min(2, Math.Min(w, h) / 4));
+            double band = Math.Min(3, Math.Min(w, h));
+            Point start = w >= h ? new Point(0, h / 2) : new Point(w / 2, 0);
+            Point end = w >= h ? new Point(w, h / 2) : new Point(w / 2, h);
+            drawing.PushOpacity(.2);
+            drawing.DrawLine(new Pen(ink, band), start, end);
+            drawing.Pop();
+            var pen = new Pen(ink, thickness)
             {
-                DashStyle = new DashStyle([3, 3], 0),
+                DashStyle = new DashStyle([4, 2], 0),
                 DashCap = PenLineCap.Flat,
             };
-            if (w >= h) drawing.DrawLine(pen, new Point(0, h / 2), new Point(w, h / 2));
-            else drawing.DrawLine(pen, new Point(w / 2, 0), new Point(w / 2, h));
+            drawing.PushOpacity(.9);
+            drawing.DrawLine(pen, start, end);
+            if (w >= h)
+            {
+                drawing.DrawRectangle(ink, null, new Rect(0, (h - band) / 2, thickness, band));
+                drawing.DrawRectangle(ink, null, new Rect(Math.Max(0, w - thickness), (h - band) / 2, thickness, band));
+            }
+            else
+            {
+                drawing.DrawRectangle(ink, null, new Rect((w - band) / 2, 0, band, thickness));
+                drawing.DrawRectangle(ink, null, new Rect((w - band) / 2, Math.Max(0, h - thickness), band, thickness));
+            }
+            drawing.Pop();
         }
     }
 

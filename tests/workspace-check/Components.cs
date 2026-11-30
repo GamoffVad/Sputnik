@@ -52,7 +52,7 @@ partial class Check
             var icon=(System.Windows.Shapes.Path)button.Content;
             Assert(button.ActualWidth-button.Padding.Left-button.Padding.Right>=icon.Width*1.08,"Icon animation is clipped");
         }
-        Find<Button>(window).Single(b=>AutomationProperties.GetName(b)=="Добавить сайт или программу").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(window);
+        Find<Button>(window).Single(b=>AutomationProperties.GetName(b)=="Добавить сайт, программу или файл").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(window);
         Assert(Find<Button>(window).Single(b=>AutomationProperties.GetName(b)=="Назад").Content is System.Windows.Shapes.Path,"Back is not a chevron");
         var icons=Find<ComboBox>(window).Single(c=>AutomationProperties.GetName(c)=="Значок");
         Assert(icons.Items.Count>20 && icons.Items.Cast<ComboBoxItem>().Skip(1).All(i=>i.Content is System.Windows.Shapes.Path p && !p.Data.Bounds.IsEmpty),"Icon grid contains text/missing geometry");
@@ -162,7 +162,7 @@ partial class Check
         Console.WriteLine("PASS 8 page transitions: previous visual unloaded; appearance pixels identical after every section.");
 
         // Favorites CRUD through real buttons. Library icon avoids external site requests.
-        Open("favorites"); Click("Добавить сайт или программу"); Layout(window);
+        Open("favorites"); Click("Добавить сайт, программу или файл"); Layout(window);
         Click("Сохранить"); Assert(Find<TextBlock>(window).Any(t=>t.Text=="Укажите название и адрес."),"Favorite empty validation");
         Input("Название").Text="QA favorite"; Input("Адрес или путь").Text="example.test/path?q=тест";
         Find<ComboBox>(window).Last().SelectedIndex=1; Click("Сохранить"); Layout(window);
@@ -270,7 +270,7 @@ partial class Check
         Assert(Find<TextBlock>(window).Any(t=>t.Text=="QA channel renamed"),"Channel UI edit");
         Find<Button>(window).Last(b=>Equals(b.Content,"Изменить")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Layout(window); Click("Удалить");
         Assert(((Array)Invoke(sharing,"Load")).Length==3,"Channel UI delete");
-        Open("favorites"); Click("Добавить сайт или программу"); Layout(window);
+        Open("favorites"); Click("Добавить сайт, программу или файл"); Layout(window);
         void Escape()=>window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(window),0,Key.Escape){RoutedEvent=Keyboard.PreviewKeyDownEvent});
         Escape(); Layout(window); Assert(window.IsVisible && Find<TextBlock>(window).Any(t=>t.Text=="Сайты и программы"),"Escape returns from editor");
         Escape(); Assert(!window.IsVisible,"Escape hides panel"); window.Show();

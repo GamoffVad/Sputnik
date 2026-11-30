@@ -24,6 +24,7 @@ internal sealed class StickyNoteWindow : Window
     internal NotePaperMargin PaperMargin { get; } = new();
     private readonly TextBlock placeholder;
     private double noteFontSize = 13;
+    private NoteTextGrid? textGrid;
     private readonly DispatcherTimer autosave = new() { Interval = TimeSpan.FromMilliseconds(280) };
     private readonly Action<StickyNoteContent.BlockData[]> save;
     private bool dirty, deleted;
@@ -326,7 +327,7 @@ internal sealed class StickyNoteWindow : Window
         footer.UseTheme(Border.BorderBrushProperty, "Edge");
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
-        editor.Padding = new Thickness(7, 11, 14, 10);
+        editor.Padding = new Thickness(7, 14, 14, 10);
         editor.Background = Brushes.Transparent;
         editor.BorderThickness = new Thickness(0);
         fontSize = Compatibility.Clamp(fontSize, 10, 32);
@@ -365,11 +366,12 @@ internal sealed class StickyNoteWindow : Window
         sheet.Children.Add(PaperMargin);
         sheet.Children.Add(body);
         layout.Children.Add(sheet);
+        textGrid = new NoteTextGrid(editor);
         bool? appliedRuling = null;
         void SetRuling(bool enabled)
         {
             ruled = enabled;
-            double step = enabled ? RulingStep() : 0;
+            double step = enabled ? NoteRuling.LineSpacing : 0;
             if (appliedRuling == enabled && paper.Step == step) return;
             appliedRuling = enabled;
             paper.Step = step;
@@ -383,7 +385,7 @@ internal sealed class StickyNoteWindow : Window
                 paragraphStyle.Setters.Add(new Setter(Block.LineHeightProperty, step));
                 paragraphStyle.Setters.Add(new Setter(Block.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight));
                 var runStyle = new Style(typeof(Run));
-                runStyle.Setters.Add(new Setter(Inline.BaselineAlignmentProperty, BaselineAlignment.Center));
+                runStyle.Setters.Add(new Setter(Inline.BaselineAlignmentProperty, BaselineAlignment.Baseline));
                 editor.Resources[typeof(Run)] = runStyle;
             }
             else editor.Resources.Remove(typeof(Run));
@@ -402,6 +404,7 @@ internal sealed class StickyNoteWindow : Window
                 editor.Resources[typeof(Image)] = imageStyle;
             }
             else editor.Resources.Remove(typeof(Image));
+            textGrid.SetEnabled(enabled);
         }
         editor.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
@@ -441,14 +444,27 @@ internal sealed class StickyNoteWindow : Window
         DockPanel.SetDock(sizeMenu, Dock.Top);
         layout.Children.Add(sizeMenu);
         double savedSize = fontSize;
-        void ApplySize(double size)
+        void ApplySize(double size, bool wholeNote = false)
         {
             fontSize = noteFontSize = size;
             editor.FontSize = size;
+            if (wholeNote)
+            {
+                // Clear only size overrides; retain bold, lists, links and other formatting.
+                for (TextPointer? point = editor.Document.ContentStart; point is not null;
+                    point = point.GetNextContextPosition(LogicalDirection.Forward))
+                    if (point.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.ElementStart &&
+                        point.GetAdjacentElement(LogicalDirection.Forward) is TextElement element)
+                        element.ClearValue(TextElement.FontSizeProperty);
+            }
+            editor.Document.FontSize = size;
             ScaleBlocks();
             placeholder.FontSize = size;
+            placeholder.Margin = new Thickness(editor.Padding.Left,
+                editor.Padding.Top + NoteTextGrid.Baseline - size * editor.FontFamily.Baseline, 0, 0);
             sizeLabel.Text = size.ToString("0");
             SetRuling(ruled);
+            textGrid.Refresh();
         }
         ApplySize(fontSize);
         bool syncing = false;
@@ -456,7 +472,7 @@ internal sealed class StickyNoteWindow : Window
         sizeSlider.ValueChanged += (_, e) =>
         {
             if (syncing) return;
-            if (editor.Selection.IsEmpty) { ApplySize(e.NewValue); return; }
+            if (editor.Selection.IsEmpty) { ApplySize(e.NewValue, wholeNote: true); Changed(); return; }
             editor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, e.NewValue);
             sizeLabel.Text = e.NewValue.ToString("0");
             Changed();
@@ -493,13 +509,7 @@ internal sealed class StickyNoteWindow : Window
         }
 
         RefreshPlaceholder();
-        DispatcherOperation? pendingRuling = null;
-        editor.TextChanged += (_, _) =>
-        {
-            Changed();
-            if (ruled && pendingRuling?.Status != DispatcherOperationStatus.Pending)
-                pendingRuling = Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() => SetRuling(ruled)));
-        };
+        editor.TextChanged += (_, _) => { Changed(); textGrid.Schedule(); };
         editor.PreviewKeyDown += EditorKey;
         DataObject.AddPastingHandler(editor, OnPaste);
         editor.SelectionChanged += (_, _) => UpdateImageHandles();
@@ -520,6 +530,12 @@ internal sealed class StickyNoteWindow : Window
         autosave.Tick += (_, _) => Flush();
         Loaded += (_, _) => editor.Focus();
         Closing += (_, _) => { menu.IsOpen = shareMenu.IsOpen = deleteMenu.IsOpen = sizeMenu.IsOpen = false; Flush(); };
+    }
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == FontFamilyProperty) textGrid?.Schedule();
     }
 
     private readonly List<(AdornerLayer Layer, ImageResizeAdorner Adorner)> imageHandles = [];
@@ -646,7 +662,7 @@ internal sealed class StickyNoteWindow : Window
                 switch (block)
                 {
                     case Table table: table.FontSize = noteFontSize * .9; break;
-                    case Paragraph paragraph when StickyNoteContent.IsMono(paragraph.ReadLocalValue(TextElement.FontFamilyProperty)):
+                    case Paragraph paragraph when StickyNoteContent.IsMono(NoteTextGrid.OriginalFontFamily(paragraph)):
                         paragraph.FontSize = noteFontSize * .87; break;
                     case List list: foreach (var item in list.ListItems) Visit(item.Blocks); break;
                     case Section section: Visit(section.Blocks); break;
@@ -775,21 +791,6 @@ internal sealed class StickyNoteWindow : Window
         }
     }
 
-    private double RulingStep()
-    {
-        double largest = editor.FontSize;
-        const LogicalDirection forward = LogicalDirection.Forward;
-        for (TextPointer? point = editor.Document.ContentStart; point is not null; point = point.GetNextContextPosition(forward))
-        {
-            if (point.GetPointerContext(forward) == TextPointerContext.ElementStart && point.GetAdjacentElement(forward) is Run run)
-            {
-                largest = Math.Max(largest, run.FontSize);
-                point = run.ContentEnd;
-            }
-        }
-        return Math.Round(largest * 1.6);
-    }
-
     private void Changed()
     {
         dirty = true;
@@ -861,7 +862,7 @@ internal sealed class NotePaperMargin : Control
 {
     internal NotePaperMargin()
     {
-        Width = 22;
+        Width = 14;
         IsHitTestVisible = Focusable = false;
         this.UseTheme(BackgroundProperty, "Surface");
         this.UseTheme(BorderBrushProperty, "Accent");
@@ -876,15 +877,15 @@ internal sealed class NotePaperMargin : Control
     protected override void OnRender(DrawingContext drawing)
     {
         base.OnRender(drawing);
-        const double outerRadius = 5;
+        const double outerRadius = 3.5;
         var edge = (BorderBrush ?? Brushes.Transparent).CloneCurrentValue();
         edge.Opacity *= .4;
-        var outline = new Pen(edge, 1);
+        var outline = new Pen(edge, .75);
         double radius = outerRadius - outline.Thickness / 2;
         for (double y = 20; y + outerRadius + 10 <= ActualHeight; y += 48)
             drawing.DrawEllipse(Background, outline, new Point(ActualWidth / 2, y), radius, radius);
         drawing.PushOpacity(.55);
-        drawing.DrawRectangle(BorderBrush, null, new Rect(ActualWidth - 1, 0, 1, ActualHeight));
+        drawing.DrawRectangle(BorderBrush, null, new Rect(ActualWidth - .5, 0, .5, ActualHeight));
         drawing.Pop();
     }
 }
@@ -892,11 +893,12 @@ internal sealed class NotePaperMargin : Control
 // A decoration beneath the editor: it never enters note content or exports.
 internal sealed class NoteRuling(RichTextBox editor) : FrameworkElement
 {
+    internal const double LineSpacing = 21;
     internal static readonly DependencyProperty InkProperty = DependencyProperty.Register(
         nameof(Ink), typeof(Brush), typeof(NoteRuling), new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender));
     public Brush Ink { get => (Brush)GetValue(InkProperty); set => SetValue(InkProperty, value); }
     internal double ScrollOffset { get; set; }
-    internal double Step { get; set; } = 24;
+    internal double Step { get; set; } = LineSpacing;
 
     protected override void OnRender(DrawingContext drawing)
     {

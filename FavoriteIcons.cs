@@ -33,6 +33,36 @@ internal static class FavoriteIcons
         finally { DestroyIcon(icon); }
     }
 
+    internal static BitmapSource? ReadFileIcon(string path)
+    {
+        path = path.Trim();
+        if (!MainWindow.IsFileTarget(path)) return null;
+        if (MainWindow.IsApplicationTarget(path)) return ReadApplicationIcon(path);
+        const uint iconFlag = 0x100;
+        SHGetFileInfo(path, 0, out var info, (uint)Marshal.SizeOf(typeof(ShellFileInfo)), iconFlag);
+        if (info.Icon == IntPtr.Zero) return null;
+        try
+        {
+            var bitmap = Imaging.CreateBitmapSourceFromHIcon(info.Icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+            bitmap.Freeze();
+            return bitmap;
+        }
+        finally { DestroyIcon(info.Icon); }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct ShellFileInfo
+    {
+        public IntPtr Icon;
+        public int IconIndex;
+        public uint Attributes;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string DisplayName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string TypeName;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SHGetFileInfo(string path, uint attributes, out ShellFileInfo info, uint size, uint flags);
+
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
     private static extern uint ExtractIconEx(string file, int index, out IntPtr largeIcon, IntPtr smallIcon, uint count);
 

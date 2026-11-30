@@ -201,19 +201,21 @@ internal sealed class DesktopControls : IDisposable
         StopWatchingWhenIdle();
     }
 
-    internal static FrameworkElement? ReadFavoriteIcon(Favorite item)
+    internal static FrameworkElement? ReadFavoriteIcon(Favorite item) =>
+        ReadFavoriteIconFromFolder(item, System.IO.Path.Combine(App.DataDirectory, "site-icons"));
+
+    internal static FrameworkElement? ReadFavoriteIconFromFolder(Favorite item, string folder)
     {
         try
         {
             BitmapSource? source;
             if (item.Kind == "app" && item.IconSource == "app")
             {
-                source = FavoriteIcons.ReadApplicationIcon(item.Target);
+                source = FavoriteIcons.ReadFileIcon(item.Target);
                 if (source is not null && item.Monochrome) source = SiteIconMask.Create(source);
             }
             else if (item.Kind == "site" && item.IconSource != "library" && SiteIcons.IsCachedName(item.SiteIcon))
             {
-                string folder = System.IO.Path.Combine(App.DataDirectory, "site-icons");
                 string? name = item.Monochrome ? SiteIconMask.Ensure(folder, item.SiteIcon) : item.SiteIcon;
                 if (name is null) return null;
                 using var stream = System.IO.File.OpenRead(System.IO.Path.Combine(folder, name));

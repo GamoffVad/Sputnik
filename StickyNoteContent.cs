@@ -25,8 +25,12 @@ internal static class StickyNoteContent
     private static readonly FontFamily CodeFont = new("Cascadia Mono, Consolas, Courier New");
     private static readonly string[] MonoNames = ["consolas", "courier", "cascadia", "mono", "menlo", "monaco", "lucida console", "fira code", "source code"];
 
-    internal static bool IsMono(object? value) => value is FontFamily family &&
-        MonoNames.Any(name => (family.Source ?? "").Split(',')[0].Contains(name, StringComparison.OrdinalIgnoreCase));
+    internal static bool IsMono(object? value)
+    {
+        if (value is not FontFamily family) return false;
+        family = NoteTextGrid.NativeFamily(family);
+        return MonoNames.Any(name => (family.Source ?? "").Split(',')[0].Contains(name, StringComparison.OrdinalIgnoreCase));
+    }
 
     public static BlockData[] Read(BlockCollection blocks) => MergeCode(blocks.SelectMany<Block, BlockData>(block => block switch
     {
@@ -40,7 +44,7 @@ internal static class StickyNoteContent
 
     private static BlockData ReadParagraph(Paragraph paragraph)
     {
-        bool code = IsMono(paragraph.ReadLocalValue(TextElement.FontFamilyProperty));
+        bool code = IsMono(NoteTextGrid.OriginalFontFamily(paragraph));
         var inlines = ReadInlines(paragraph.Inlines).ToArray();
         return code ? new("code", inlines.Select(inline => inline with { Mono = false }).ToArray()) : new("text", inlines);
     }

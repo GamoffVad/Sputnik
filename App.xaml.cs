@@ -121,13 +121,13 @@ public partial class App : Application
             string path = Path.Combine(DataDirectory, "workspace.json");
             if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path))?["favorites"] is not JsonArray favorites) return;
             var icons = new SiteIcons(Path.Combine(DataDirectory, "site-icons"));
-            foreach (var favorite in favorites.OfType<JsonObject>().Where(item => item["kind"]?.ToString() == "site" &&
-                item["iconSource"]?.ToString() == "site" && SiteIcons.IsCachedName(item["siteIcon"]?.ToString())))
+            foreach (var favorite in favorites.OfType<JsonObject>().Where(SiteIcons.UsesAutomaticIcon))
             {
                 if (exiting) return;
-                await icons.Refresh(favorite["target"]?.ToString() ?? "");
+                await icons.UpdateFavorite(DataDirectory, favorite["id"]?.ToString() ?? "", favorite["target"]?.ToString() ?? "", refresh: true);
             }
             if (!exiting) pet?.RefreshFavoriteIcons();
+            if (!exiting) workspace?.RefreshFavoriteList();
         }
         catch (Exception error) when (error is IOException or System.Net.Http.HttpRequestException or InvalidOperationException or System.Text.Json.JsonException)
         { WriteDiagnostic("favorite-icon-refresh", error.GetType().Name); }

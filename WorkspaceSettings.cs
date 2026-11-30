@@ -462,7 +462,7 @@ public partial class MainWindow
 
     private void ShowFavorites()
     {
-        var add = WorkspaceUi.IconButton("Добавить сайт или программу", "M8 2V14 M2 8H14", true);
+        var add = WorkspaceUi.IconButton("Добавить сайт, программу или файл", "M8 2V14 M2 8H14", true);
         add.Click += (_, _) => EditFavorite(null);
         var page = PageFields("Сайты и программы", add, 18);
         var favorites = WorkspaceData()["favorites"] as JsonArray ?? new JsonArray();
@@ -477,7 +477,7 @@ public partial class MainWindow
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
             };
             outline.UseTheme(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
-            var icon = new Viewbox { Child = DesktopControls.ReadFavoriteIcon(favorite) ?? outline, Width = 24, Height = 24,
+            var icon = new Viewbox { Child = DesktopControls.ReadFavoriteIconFromFolder(favorite, Favicons) ?? outline, Width = 20, Height = 20,
                 Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center };
             var caption = Text(title, size: 13.5);
             caption.FontWeight = FontWeights.SemiBold;
@@ -497,7 +497,7 @@ public partial class MainWindow
             DockPanel.SetDock(icon, Dock.Left);
             content.Children.Add(icon);
             content.Children.Add(labels);
-            content.Margin = new Thickness(10, 6, 2, 6);
+            content.Margin = new Thickness(6, 3, 2, 3);
             content.ToolTip = target;
             var open = WorkspaceUi.IconButton($"Открыть «{title}»", WorkspaceUi.ExpandIcon);
             open.Click += (_, _) => { try { OpenTarget(kind, target); } catch (Exception error) { ShowError(error); } };
@@ -518,11 +518,112 @@ public partial class MainWindow
             DockPanel.SetDock(open, Dock.Right);
             row.Children.Add(open);
             row.Children.Add(content);
-            var surface = new Border { Child = row, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 0, 4), MinHeight = 48 };
+            var remove = WorkspaceUi.IconButton($"Удалить «{title}»", "M3 4H13 M6 4V2H10V4 M4 4L5 14H11L12 4 M7 7V11 M9 7V11");
+            remove.Background = Brushes.Transparent;
+            remove.BorderThickness = new Thickness(0);
+            remove.VerticalAlignment = VerticalAlignment.Center;
+            HoverCard.Attach(remove, $"Удалить «{title}»");
+            remove.Click += (_, _) => DeleteFavorite(Value(item, "id"));
+            DockPanel.SetDock(remove, Dock.Right);
+            row.Children.Insert(0, remove);
+            var grip = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M2 3V4 M6 3V4 M2 7V8 M6 7V8 M2 11V12 M6 11V12"),
+                Width = 8, Height = 14, StrokeThickness = 2, Stretch = Stretch.Uniform,
+                StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
+                Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.SizeAll
+            };
+            grip.UseTheme(System.Windows.Shapes.Shape.StrokeProperty, "Muted");
+            DockPanel.SetDock(grip, Dock.Left);
+            row.Children.Insert(3, grip);
+            var surface = new Border { Child = row, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 0, 3), MinHeight = 40,
+                BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, AllowDrop = true };
             surface.UseTheme(Border.BackgroundProperty, "Field");
+            AutomationProperties.SetName(surface, $"Источник «{title}»");
+            EnableFavoriteDrag(surface, Value(item, "id"));
             page.Children.Add(surface);
         }
-        if (favorites.Count == 0) page.Children.Add(Text("Добавьте сайт или программу кнопкой +.", "Muted", 13));
+        if (favorites.Count == 0) page.Children.Add(Text("Добавьте сайт, программу, документ или ярлык кнопкой +.", "Muted", 13));
+        if (!refreshingFavoriteSiteIcons) _ = RefreshMissingFavoriteSiteIcons();
+    }
+
+    internal void RefreshFavoriteList()
+    {
+        if (section == "favorites" && !editing && !draggingFavorite) ShowFavorites();
+    }
+
+    private const string FavoriteDragFormat = "Sputnik.FavoriteId";
+    private bool draggingFavorite;
+    private void EnableFavoriteDrag(Border card, string id)
+    {
+        Point? start = null;
+        card.PreviewMouseLeftButtonDown += (_, e) =>
+        {
+            for (DependencyObject? source = e.OriginalSource as DependencyObject; source is not null && source != card;
+                source = source is Visual ? VisualTreeHelper.GetParent(source) : LogicalTreeHelper.GetParent(source))
+                if (source is System.Windows.Controls.Primitives.ButtonBase) { start = null; return; }
+            start = e.GetPosition(card);
+        };
+        card.PreviewMouseLeftButtonUp += (_, _) => start = null;
+        card.MouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed || start is not { } origin) return;
+            Point position = e.GetPosition(card);
+            if (Math.Abs(position.X - origin.X) < SystemParameters.MinimumHorizontalDragDistance &&
+                Math.Abs(position.Y - origin.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+            start = null;
+            draggingFavorite = true;
+            card.Opacity = .55;
+            try { DragDrop.DoDragDrop(card, new DataObject(FavoriteDragFormat, id), DragDropEffects.Move); }
+            finally { card.Opacity = 1; draggingFavorite = false; RefreshFavoriteList(); }
+        };
+        void ResetMarker() { card.BorderBrush = Brushes.Transparent; card.BorderThickness = new Thickness(1); }
+        card.DragOver += (_, e) =>
+        {
+            e.Effects = e.Data.GetData(FavoriteDragFormat) is string moving && moving != id ? DragDropEffects.Move : DragDropEffects.None;
+            if (e.Effects == DragDropEffects.Move)
+            {
+                bool after = e.GetPosition(card).Y >= card.ActualHeight / 2;
+                card.UseTheme(Border.BorderBrushProperty, "Accent");
+                card.BorderThickness = after ? new Thickness(0, 0, 0, 2) : new Thickness(0, 2, 0, 0);
+            }
+            else ResetMarker();
+            e.Handled = true;
+        };
+        card.DragLeave += (_, _) => ResetMarker();
+        card.Drop += (_, e) =>
+        {
+            bool after = e.GetPosition(card).Y >= card.ActualHeight / 2;
+            ResetMarker();
+            if (e.Data.GetData(FavoriteDragFormat) is string moving) MoveFavorite(moving, id, after);
+            e.Handled = true;
+        };
+    }
+
+    private void DeleteFavorite(string id)
+    {
+        UpdateWorkspace(state =>
+        {
+            var items = Items(state, "favorites");
+            var item = items.FirstOrDefault(value => Value(value, "id") == id);
+            if (item is not null) items.Remove(item);
+        }, true);
+        ShowFavorites();
+    }
+
+    private void MoveFavorite(string moving, string anchor, bool after)
+    {
+        if (moving == anchor) return;
+        UpdateWorkspace(state =>
+        {
+            var items = Items(state, "favorites");
+            var item = items.FirstOrDefault(value => Value(value, "id") == moving);
+            var target = items.FirstOrDefault(value => Value(value, "id") == anchor);
+            if (item is null || target is null) return;
+            items.Remove(item);
+            items.Insert(items.IndexOf(target) + (after ? 1 : 0), item);
+        }, true);
+        ShowFavorites();
     }
 
     private void EditFavorite(JsonObject? existing)
@@ -553,7 +654,7 @@ public partial class MainWindow
             return choice;
         }
         var siteChoice = Kind("Сайт", "globe");
-        var appChoice = Kind("Программа", "cpu");
+        var appChoice = Kind("Файл или программа", "cpu");
         bool application = Value(existing, "kind") == "app";
         siteChoice.IsChecked = !application;
         appChoice.IsChecked = application;
@@ -590,13 +691,21 @@ public partial class MainWindow
         }
         Field(page, "Название", WithPlaceholder(title, "Как назвать в избранном", out _));
         var targetInput = WithPlaceholder(target, "example.com", out var targetHint);
-        var browse = WorkspaceUi.IconButton("Выбрать приложение", "M1 4V14H15V4H7L5 2H1Z");
+        var browse = WorkspaceUi.IconButton("Выбрать файл или ярлык", "M1 4V14H15V4H7L5 2H1Z");
         browse.Height = 34;
         browse.Width = 34;
         browse.Margin = new Thickness(6, 0, 0, 0);
         browse.Click += (_, _) =>
         {
-            if (Choose("Приложение Windows (*.exe)|*.exe") is not { } file) return;
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Выберите программу, документ или ярлык",
+                Filter = "Все файлы (*.*)|*.*|Программы и ярлыки (*.exe;*.lnk;*.url)|*.exe;*.lnk;*.url|Документы (*.docx;*.doc;*.pdf;*.xlsx;*.xls;*.pptx;*.ppt;*.txt;*.rtf)|*.docx;*.doc;*.pdf;*.xlsx;*.xls;*.pptx;*.ppt;*.txt;*.rtf",
+                CheckFileExists = true,
+                DereferenceLinks = false
+            };
+            if (picker.ShowDialog(this) != true) return;
+            string file = picker.FileName;
             target.Text = file;
             if (string.IsNullOrWhiteSpace(title.Text)) title.Text = Path.GetFileNameWithoutExtension(file);
         };
@@ -670,23 +779,23 @@ public partial class MainWindow
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
             glyph.UseTheme(System.Windows.Shapes.Shape.StrokeProperty, "Accent");
             var cached = automatic && (!site || target.Text.Trim() == Value(existing, "target"))
-                ? DesktopControls.ReadFavoriteIcon(new DesktopControls.Favorite(site ? "site" : "app", "", target.Text.Trim(),
+                ? DesktopControls.ReadFavoriteIconFromFolder(new DesktopControls.Favorite(site ? "site" : "app", "", target.Text.Trim(),
                     site ? "globe" : "cpu", Value(existing, "siteIcon"), monochrome.IsChecked == true)
-                    { IconSource = site ? "site" : "app" }) : null;
+                    { IconSource = site ? "site" : "app" }, Favicons) : null;
             preview.Child = cached ?? glyph;
             if (!automatic) iconHint.Text = "Значок из библиотеки";
             else if (site) iconHint.Text = "Загрузится с сайта после сохранения";
-            else if (cached is not null) iconHint.Text = monochrome.IsChecked == true ? "Монохромный значок программы" : "Значок выбранной программы";
-            else iconHint.Text = IsApplicationTarget(target.Text.Trim()) ? "В программе нет значка — используется стандартный" : "Выберите программу, чтобы загрузить её значок";
+            else if (cached is not null) iconHint.Text = monochrome.IsChecked == true ? "Монохромный значок файла" : "Значок выбранного файла";
+            else iconHint.Text = IsFileTarget(target.Text.Trim()) ? "Значок недоступен — используется стандартный" : "Выберите файл, программу или ярлык";
         }
         void UpdateKind()
         {
             bool site = siteChoice.IsChecked == true;
             browse.Visibility = site ? Visibility.Collapsed : Visibility.Visible;
-            addressLabel.Text = site ? "Адрес сайта" : "Путь к программе";
-            targetHint.Text = site ? "example.com" : @"C:\Программы\Приложение.exe";
-            automaticItem.Content = site ? "Автоматически" : "Значок программы";
-            AutomationProperties.SetName(automaticItem, site ? "Значок сайта автоматически" : "Значок программы");
+            addressLabel.Text = site ? "Адрес сайта" : "Путь к файлу или программе";
+            targetHint.Text = site ? "example.com" : @"C:\Документы\Отчёт.docx";
+            automaticItem.Content = site ? "Автоматически" : "Значок файла";
+            AutomationProperties.SetName(automaticItem, site ? "Значок сайта автоматически" : "Значок файла");
             UpdatePreview();
         }
         siteChoice.Checked += (_, _) => UpdateKind();
@@ -724,9 +833,9 @@ public partial class MainWindow
                     return;
                 }
             }
-            else if (!IsApplicationTarget(value))
+            else if (!IsFileTarget(value))
             {
-                status.Text = "Выберите существующее приложение Windows (.exe).";
+                status.Text = "Выберите существующий файл, программу или ярлык.";
                 target.Focus();
                 return;
             }
@@ -738,6 +847,8 @@ public partial class MainWindow
                 ["icon"] = selected == automaticLabel ? site ? "globe" : "cpu" : selected,
                 ["iconSource"] = automatic ? site ? "site" : "app" : "library", ["monochrome"] = monochrome.IsChecked == true
             };
+            if (automatic && site && Value(existing, "target") == value && SiteIcons.IsCachedName(Value(existing, "siteIcon")))
+                favorite["siteIcon"] = Value(existing, "siteIcon");
             UpdateWorkspace(state =>
             {
                 var items = Items(state, "favorites");
@@ -745,7 +856,6 @@ public partial class MainWindow
                 if (previous is null) items.Add(favorite); else items[items.IndexOf(previous)] = favorite;
             }, true);
             OpenSection("favorites");
-            if (automatic && site) _ = AddFavoriteSiteIcon(id, value);
         }, true);
         save.Height = 34;
         save.IsDefault = true;
@@ -766,18 +876,28 @@ public partial class MainWindow
         footer.Children.Add(actions);
     }
 
+    private bool refreshingFavoriteSiteIcons;
+    private async Task RefreshMissingFavoriteSiteIcons()
+    {
+        refreshingFavoriteSiteIcons = true;
+        try
+        {
+            var pending = (WorkspaceData()["favorites"] as JsonArray ?? new()).OfType<JsonObject>()
+                .Where(item => SiteIcons.UsesAutomaticIcon(item) &&
+                    (!SiteIcons.IsCachedName(Value(item, "siteIcon")) || !File.Exists(Path.Combine(Favicons, Value(item, "siteIcon")))))
+                .Select(item => (Id: Value(item, "id"), Target: Value(item, "target"))).ToArray();
+            foreach (var item in pending) await AddFavoriteSiteIcon(item.Id, item.Target);
+        }
+        finally { refreshingFavoriteSiteIcons = false; }
+    }
+
     private async Task AddFavoriteSiteIcon(string id, string address)
     {
         try
         {
-            if (await new SiteIcons(Favicons).Find(address) is not { } icon) return;
-            UpdateWorkspace(workspace =>
-            {
-                var items = workspace["favorites"] as JsonArray;
-                var match = items?.OfType<JsonObject>().FirstOrDefault(item =>
-                    Value(item, "id") == id && Value(item, "target") == address && Value(item, "iconSource") == "site");
-                if (match is not null) match["siteIcon"] = icon;
-            }, true);
+            if (!await new SiteIcons(Favicons).UpdateFavorite(data, id, address)) return;
+            Desktop?.RefreshPet();
+            RefreshFavoriteList();
         }
         catch (Exception error) when (error is IOException or System.Net.Http.HttpRequestException or InvalidOperationException or JsonException)
         {

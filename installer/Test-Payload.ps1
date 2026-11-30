@@ -37,6 +37,7 @@ if ($Target -eq 'modern-x64') {
     if (Test-Path -LiteralPath (Join-Path $payload 'coreclr.dll')) { throw 'Legacy payload contains modern runtime files' }
 }
 if (Get-ChildItem -LiteralPath $payload -File -Filter '*WebView2*') { throw 'Obsolete WebView2 dependency in payload' }
+foreach ($name in @('SharpVectors.Core.dll','SharpVectors.Dom.dll','SharpVectors.Model.dll','SharpVectors.Css.dll','SharpVectors.Rendering.Wpf.dll','SharpVectors.Converters.Wpf.dll')) { $null = Require-File $name }
 $pets = @(Get-Content -Raw -LiteralPath (Require-File 'wwwroot/assets/pets.json') | ConvertFrom-Json)
 if ($pets.Count -ne 1 -or $pets[0].id -ne 'klyaksa') { throw 'Only Klyaksa may be bundled' }
 $assetCount = 0

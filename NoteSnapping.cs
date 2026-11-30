@@ -8,6 +8,7 @@ namespace Sputnik;
 
 internal static class NoteSnapping
 {
+    internal const double CaptureDistance = 12, ReleaseDistance = 20;
     private enum SpanMode { BothCards, Overlap, WorkArea }
     private readonly record struct Guide(int Position, int Start, int End, SpanMode Span = SpanMode.BothCards);
     private readonly record struct Snap(int Shift, Guide Guide);
@@ -21,11 +22,13 @@ internal static class NoteSnapping
             Bounds resizeStart = default;
             CursorPoint grabOffset = default;
             int lastX = 0, lastY = 0, directionX = 0, directionY = 0;
+            Guide? lockedX = null, lockedY = null;
             var vertical = new NoteAlignmentGuide(note);
             var horizontal = new NoteAlignmentGuide(note);
             void EndDrag()
             {
                 mouseDrag = resizing = false;
+                lockedX = lockedY = null;
                 vertical.Dispose();
                 horizontal.Dispose();
             }
@@ -116,31 +119,38 @@ internal static class NoteSnapping
             {
                 var scale = source.CompositionTarget.TransformToDevice;
                 int gap = (int)Math.Round(4 * scale.M11);
-                int reach = (int)Math.Round(5 * scale.M11);
+                int reach = (int)Math.Round(CaptureDistance * scale.M11);
+                int release = (int)Math.Round(ReleaseDistance * scale.M11);
                 if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Alt) != 0)
                 {
                     vertical.Hide();
                     horizontal.Hide();
+                    lockedX = lockedY = null;
                     return moving;
                 }
                 Snap? dx = null, dy = null;
 
-                void Consider(ref Snap? best, int shift, int direction, Guide guide)
+                void Consider(ref Snap? best, int shift, int direction, Guide guide, Guide? locked)
                 {
-                    if ((mouseDrag || resizing) && direction != 0 && shift * direction < 0) return;
-                    if (Math.Abs(shift) <= reach && (best is null || Math.Abs(shift) < Math.Abs(best.Value.Shift)))
+                    bool held = locked is { } previous && previous == guide;
+                    if ((mouseDrag || resizing) && direction != 0 && shift * direction < 0 && !held) return;
+                    bool bestHeld = best is { } candidate && locked is { } anchor && candidate.Guide == anchor;
+                    if (Math.Abs(shift) <= (held ? release : reach) &&
+                        (best is null || held && !bestHeld || held == bestHeld && Math.Abs(shift) < Math.Abs(best.Value.Shift)))
                         best = new Snap(shift, guide);
                 }
+                void ConsiderX(int shift, int direction, Guide guide) => Consider(ref dx, shift, direction, guide, lockedX);
+                void ConsiderY(int shift, int direction, Guide guide) => Consider(ref dy, shift, direction, guide, lockedY);
 
                 var monitor = DesktopMonitor.Nearest(moving);
                 if (DesktopMonitor.TryWorkArea(monitor, out var work))
                 {
                     if (!resizing)
-                        Consider(ref dx, work.Left - moving.Left, directionX, new Guide(work.Left, work.Top, work.Bottom, SpanMode.WorkArea));
-                    Consider(ref dx, work.Right - moving.Right, directionX, new Guide(work.Right - 1, work.Top, work.Bottom, SpanMode.WorkArea));
+                        ConsiderX(work.Left - moving.Left, directionX, new Guide(work.Left, work.Top, work.Bottom, SpanMode.WorkArea));
+                    ConsiderX(work.Right - moving.Right, directionX, new Guide(work.Right - 1, work.Top, work.Bottom, SpanMode.WorkArea));
                     if (!resizing)
-                        Consider(ref dy, work.Top - moving.Top, directionY, new Guide(work.Top, work.Left, work.Right, SpanMode.WorkArea));
-                    Consider(ref dy, work.Bottom - moving.Bottom, directionY, new Guide(work.Bottom - 1, work.Left, work.Right, SpanMode.WorkArea));
+                        ConsiderY(work.Top - moving.Top, directionY, new Guide(work.Top, work.Left, work.Right, SpanMode.WorkArea));
+                    ConsiderY(work.Bottom - moving.Bottom, directionY, new Guide(work.Bottom - 1, work.Left, work.Right, SpanMode.WorkArea));
                 }
 
                 foreach (var other in notes)
@@ -157,18 +167,18 @@ internal static class NoteSnapping
                         if (resizing || xGap >= -reach)
                         {
                             if (resizing && xGap >= 0)
-                                Consider(ref dy, target.Top - moving.Bottom, directionY, new Guide(target.Top, target.Left, target.Right));
+                                ConsiderY(target.Top - moving.Bottom, directionY, new Guide(target.Top, target.Left, target.Right));
                             if (!resizing)
-                                Consider(ref dy, target.Top - moving.Top, directionY, new Guide(target.Top, target.Left, target.Right));
-                            Consider(ref dy, target.Bottom - moving.Bottom, directionY, new Guide(target.Bottom - 1, target.Left, target.Right));
+                                ConsiderY(target.Top - moving.Top, directionY, new Guide(target.Top, target.Left, target.Right));
+                            ConsiderY(target.Bottom - moving.Bottom, directionY, new Guide(target.Bottom - 1, target.Left, target.Right));
                         }
                         if (resizing || yGap >= -reach)
                         {
                             if (resizing && yGap >= 0)
-                                Consider(ref dx, target.Left - moving.Right, directionX, new Guide(target.Left, target.Top, target.Bottom));
+                                ConsiderX(target.Left - moving.Right, directionX, new Guide(target.Left, target.Top, target.Bottom));
                             if (!resizing)
-                                Consider(ref dx, target.Left - moving.Left, directionX, new Guide(target.Left, target.Top, target.Bottom));
-                            Consider(ref dx, target.Right - moving.Right, directionX, new Guide(target.Right - 1, target.Top, target.Bottom));
+                                ConsiderX(target.Left - moving.Left, directionX, new Guide(target.Left, target.Top, target.Bottom));
+                            ConsiderX(target.Right - moving.Right, directionX, new Guide(target.Right - 1, target.Top, target.Bottom));
                         }
                     }
                     if (!resizing && DesktopMonitor.Nearest(target) == monitor)
@@ -176,12 +186,12 @@ internal static class NoteSnapping
                         if (yGap >= 0 && yGap <= 48 * scale.M22)
                         {
                             int centre = (target.Left + target.Right) / 2;
-                            Consider(ref dx, centre - (moving.Left + moving.Right) / 2, directionX, new Guide(centre, target.Top, target.Bottom));
+                            ConsiderX(centre - (moving.Left + moving.Right) / 2, directionX, new Guide(centre, target.Top, target.Bottom));
                         }
                         if (xGap >= 0 && xGap <= 48 * scale.M11)
                         {
                             int centre = (target.Top + target.Bottom) / 2;
-                            Consider(ref dy, centre - (moving.Top + moving.Bottom) / 2, directionY, new Guide(centre, target.Left, target.Right));
+                            ConsiderY(centre - (moving.Top + moving.Bottom) / 2, directionY, new Guide(centre, target.Left, target.Right));
                         }
                     }
                     if (yGap <= gap + reach && (!resizing || moving.Left < target.Left))
@@ -189,14 +199,14 @@ internal static class NoteSnapping
                         bool onRight = moving.Left >= target.Left;
                         int shift = onRight ? target.Right + gap - moving.Left : target.Left - gap - moving.Right;
                         int x = onRight ? target.Right + gap / 2 : target.Left - gap / 2;
-                        Consider(ref dx, shift, directionX, new Guide(x, target.Top, target.Bottom, SpanMode.Overlap));
+                        ConsiderX(shift, directionX, new Guide(x, target.Top, target.Bottom, SpanMode.Overlap));
                     }
                     if (xGap <= gap + reach && (!resizing || moving.Top < target.Top))
                     {
                         bool below = moving.Top >= target.Top;
                         int shift = below ? target.Bottom + gap - moving.Top : target.Top - gap - moving.Bottom;
                         int y = below ? target.Bottom + gap / 2 : target.Top - gap / 2;
-                        Consider(ref dy, shift, directionY, new Guide(y, target.Left, target.Right, SpanMode.Overlap));
+                        ConsiderY(shift, directionY, new Guide(y, target.Left, target.Right, SpanMode.Overlap));
                     }
                 }
                 if (!allowX || moving.Right + (dx?.Shift ?? 0) < minRight || moving.Right + (dx?.Shift ?? 0) > maxRight) dx = null;
@@ -210,15 +220,18 @@ internal static class NoteSnapping
                 moving.Bottom += dy?.Shift ?? 0;
                 if (mouseDrag || resizing)
                 {
-                    UpdateGuide(vertical, dx?.Guide, moving.Top, moving.Bottom, true);
-                    UpdateGuide(horizontal, dy?.Guide, moving.Left, moving.Right, false);
+                    lockedX = dx?.Guide;
+                    lockedY = dy?.Guide;
+                    int guideWidth = Math.Max(4, (int)Math.Round(8 * scale.M11));
+                    UpdateGuide(vertical, dx?.Guide, moving.Top, moving.Bottom, true, guideWidth);
+                    UpdateGuide(horizontal, dy?.Guide, moving.Left, moving.Right, false, guideWidth);
                 }
                 return moving;
             }
         };
     }
 
-    private static void UpdateGuide(NoteAlignmentGuide line, Guide? guide, int from, int to, bool vertical)
+    private static void UpdateGuide(NoteAlignmentGuide line, Guide? guide, int from, int to, bool vertical, int width)
     {
         if (guide is { } edge)
         {
@@ -230,8 +243,8 @@ internal static class NoteSnapping
             };
             if (end > start)
             {
-                if (vertical) line.Show(edge.Position, start, 1, end - start);
-                else line.Show(start, edge.Position, end - start, 1);
+                if (vertical) line.Show(edge.Position - width / 2, start, width, end - start);
+                else line.Show(start, edge.Position - width / 2, end - start, width);
                 return;
             }
         }

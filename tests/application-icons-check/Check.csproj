@@ -11,6 +11,7 @@
   <ItemGroup Condition="'$(Win7)'!='true'"><Reference Include="Sputnik"><HintPath>$(SputnikDirectory)/Sputnik.dll</HintPath></Reference></ItemGroup>
   <ItemGroup Condition="'$(Win7)'=='true'">
     <Reference Include="Sputnik"><HintPath>$(SputnikDirectory)/Sputnik.exe</HintPath></Reference><Reference Include="$(SputnikDirectory)/*.dll" />
+    <Reference Include="System.IO.Compression" /><Reference Include="System.IO.Compression.FileSystem" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="$(SputnikDirectory)/wwwroot/assets/pets.json;$(SputnikDirectory)/wwwroot/assets/icon-catalog.json" Link="wwwroot/assets/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

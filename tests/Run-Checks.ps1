@@ -17,6 +17,7 @@ try {
     Run-Dotnet run --project tests/memory-check/Check.csproj -c Release -- artifacts/memory-check/current
     Run-Dotnet run --project tests/pet-removal-check/Check.csproj -c Release -- artifacts/pet-removal-check/current
     Run-Dotnet run --project tests/application-icons-check/Check.csproj -c Release -- artifacts/application-icons-check/current
+    Run-Dotnet run --project tests/favorites-notes-check/Check.csproj -c Release -- artifacts/favorites-notes-check/current
     Run-Dotnet run --project tests/workspace-check/Check.csproj -c Release -- --components
     foreach ($mode in @('', '--appearance-only', '--notes-only', '--sphere-preview-only', '--glass-icons-only', '--clipping-only')) {
         Run-Dotnet run --no-build --project tests/workspace-check/Check.csproj -c Release -- $mode
@@ -27,6 +28,8 @@ try {
         foreach ($architecture in @('x64', 'x86')) {
             Run-Dotnet build Sputnik.csproj -c Release -p:Win7=true "-p:PlatformTarget=$architecture" "-p:BaseIntermediateOutputPath=artifacts/win7/obj-$architecture/" --nologo
             Run-Dotnet run --project tests/legacy-smoke/Check.csproj -c Release "-p:PlatformTarget=$architecture"
+            Run-Dotnet run --project tests/favorites-notes-check/Check.csproj -c Release -p:Win7=true "-p:PlatformTarget=$architecture" "-p:SputnikDirectory=$repoRoot/bin/Release/net48" -- "artifacts/favorites-notes-check/$architecture"
+            Run-Dotnet run --project tests/note-snapping-check/Check.csproj -c Release -p:Win7=true "-p:PlatformTarget=$architecture" "-p:SputnikDirectory=$repoRoot/bin/Release/net48" -- (Join-Path 'artifacts/qa' ('note-snapping-' + $architecture + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss')))
         }
     }
 }

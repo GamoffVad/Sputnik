@@ -1,5 +1,6 @@
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
@@ -9,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using IOPath = System.IO.Path;
+using Microsoft.Win32;
 
 static class Check
 {
@@ -41,9 +43,49 @@ static class Check
         bitmap.Render(root); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path); png.Save(file);
     }
+    static void CreateShortcut(string path, string executable, string arguments, string directory)
+    {
+        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        object? shortcut = null;
+        try
+        {
+            shortcut = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path })!;
+            foreach (var property in new[] { ("TargetPath", executable), ("Arguments", arguments), ("WorkingDirectory", directory) })
+                shortcut.GetType().InvokeMember(property.Item1, BindingFlags.SetProperty, null, shortcut, new object[] { property.Item2 });
+            shortcut.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
+        }
+        finally
+        {
+            if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut);
+            Marshal.FinalReleaseComObject(shell);
+        }
+    }
+    static string WaitForMarker(string path)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (File.Exists(path))
+            {
+                try
+                {
+                    string text = File.ReadAllText(path);
+                    if (text.IndexOf('\n') >= 0) return text;
+                }
+                catch (IOException) { }
+            }
+            Thread.Sleep(25);
+        }
+        throw new Exception("Shell did not open the target: " + path);
+    }
     [STAThread]
     static void Main(string[] args)
     {
+        if (args.Length == 3 && args[0] == "--launch-marker")
+        {
+            File.WriteAllText(args[1], args[2] + "\n" + Environment.CurrentDirectory);
+            return;
+        }
         string data = IOPath.GetFullPath(args[0]); Directory.CreateDirectory(data);
         string programFolder = IOPath.Combine(data, "Программы с пробелами"); Directory.CreateDirectory(programFolder);
         string program = IOPath.Combine(programFolder, "Тестовая программа.exe");
@@ -68,8 +110,8 @@ static class Check
         try
         {
             window.Show(); Call(window, "OpenSection", "favorites"); Layout(window);
-            Click(Named<Button>(window, "Добавить сайт или программу")); Layout(window);
-            Named<RadioButton>(window, "Программа").IsChecked = true;
+            Click(Named<Button>(window, "Добавить сайт, программу или файл")); Layout(window);
+            Named<RadioButton>(window, "Файл или программа").IsChecked = true;
             Named<TextBox>(window, "Название").Text = "QA application";
             Named<TextBox>(window, "Адрес или путь").Text = program;
             var icons = Named<ComboBox>(window, "Значок"); icons.SelectedIndex = 0;
@@ -106,6 +148,89 @@ static class Check
             Click(Named<Button>(window, "Сохранить")); Layout(window);
             Assert(Saved()["iconSource"]!.ToString() == "library" && Icon(Saved()) is null, "Explicit library icon was overridden");
             Console.WriteLine("PASS native EXE icon, spaced Unicode path, mono/color preview, save/reopen, favorite list, desktop sphere, explicit library choice, missing-file fallback; process64=" + Environment.Is64BitProcess);
+
+            // Local files retain the existing app schema so profiles and spheres remain compatible.
+            string document = IOPath.Combine(programFolder, "Рабочий документ.docx");
+            using (var output = File.Create(document))
+            using (var archive = new System.IO.Compression.ZipArchive(output, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                void Part(string name, string xml) { using var writer = new StreamWriter(archive.CreateEntry(name).Open()); writer.Write(xml); }
+                Part("[Content_Types].xml", "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>");
+                Part("_rels/.rels", "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>");
+                Part("word/document.xml", "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>Sputnik test document</w:t></w:r></w:p></w:body></w:document>");
+            }
+            var documentIcon = (BitmapSource?)Call(T("FavoriteIcons"), "ReadFileIcon", document);
+            Assert(documentIcon is not null && documentIcon.IsFrozen && VisiblePixels(documentIcon), "Document shell icon missing");
+            Call(window, "EditFavorite", Saved()); Layout(window);
+            Named<TextBox>(window, "Название").Text = "Рабочий документ";
+            Named<TextBox>(window, "Адрес или путь").Text = document;
+            Named<ComboBox>(window, "Значок").SelectedIndex = 0;
+            Click(Named<Button>(window, "Сохранить")); Layout(window);
+            Assert(Saved()["target"]!.ToString() == document && Saved()["kind"]!.ToString() == "app", "Document was not saved");
+            Call(window, "EditFavorite", Saved()); Layout(window);
+            Assert(Named<RadioButton>(window, "Файл или программа").IsChecked == true && Named<TextBox>(window, "Адрес или путь").Text == document,
+                "Document did not survive reopening");
+            Named<CheckBox>(window, "Монохромный").IsChecked = true; Layout(window);
+            Assert(Named<Border>(window, "Предпросмотр значка").Child is Rectangle { OpacityMask: ImageBrush }, "Document monochrome preview missing");
+            Render(window, IOPath.Combine(data, "document-editor.png"));
+            Click(Named<Button>(window, "Сохранить")); Layout(window);
+
+            string executable = IOPath.Combine(AppContext.BaseDirectory, "Check.exe");
+            string marker = IOPath.Combine(data, "shortcut-opened.txt");
+            if (File.Exists(marker)) File.Delete(marker);
+            string link = IOPath.Combine(programFolder, "Ярлык с аргументами.lnk");
+            CreateShortcut(link, executable, "--launch-marker \"" + marker + "\" \"shortcut argument\"", programFolder);
+            Assert(Call(T("FavoriteIcons"), "ReadFileIcon", link) is BitmapSource linkIcon && VisiblePixels(linkIcon), "Shortcut icon missing");
+            Call(window, "EditFavorite", Saved()); Layout(window);
+            Named<TextBox>(window, "Название").Text = "Ярлык с аргументами";
+            Named<TextBox>(window, "Адрес или путь").Text = link;
+            Click(Named<Button>(window, "Сохранить")); Layout(window);
+            Assert(Saved()["target"]!.ToString() == link, "Shortcut was replaced by its executable");
+            Click(Named<Button>(window, "Открыть «Ярлык с аргументами»"));
+            Assert(WaitForMarker(marker) == "shortcut argument\n" + programFolder, "Shortcut arguments or working directory lost");
+
+            // Register only a unique, temporary test extension to exercise ShellExecute without opening user apps.
+            string suffix = Guid.NewGuid().ToString("N");
+            string extension = ".sputnik-check-" + suffix, progId = "Sputnik.Check." + suffix;
+            string file = IOPath.Combine(programFolder, "Файл произвольного типа" + extension);
+            File.WriteAllText(file, "shell integration fixture");
+            string fileMarker = IOPath.Combine(data, "file-opened-" + suffix + ".txt");
+            try
+            {
+                using (var key = Registry.CurrentUser.CreateSubKey("Software\\Classes\\" + extension)) key!.SetValue("", progId);
+                using (var key = Registry.CurrentUser.CreateSubKey("Software\\Classes\\" + progId + "\\shell\\open\\command"))
+                    key!.SetValue("", "\"" + executable + "\" --launch-marker \"" + fileMarker + "\" \"%1\"");
+                Call(window, "EditFavorite", Saved()); Layout(window);
+                Named<TextBox>(window, "Название").Text = "Произвольный файл";
+                Named<TextBox>(window, "Адрес или путь").Text = file;
+                Click(Named<Button>(window, "Сохранить")); Layout(window);
+                Click(Named<Button>(window, "Открыть «Произвольный файл»"));
+                Assert(WaitForMarker(fileMarker).Split('\n')[0] == file, "File did not open through its Windows association");
+
+                // The same target opens from a desktop sphere.
+                File.Delete(fileMarker);
+                var fileHost = new Window { Width = 230, Height = 230 };
+                var fileControls = Activator.CreateInstance(controlsType, fileHost, new Action<string>(_ => { }), new Action(() => { }))!;
+                try
+                {
+                    var items = Array.CreateInstance(favoriteType, 1); items.SetValue(FromSettings(Saved()), 0);
+                    Call(fileControls, "SetFavorites", items);
+                    var fileSpheres = (Window[])controlsType.GetField("spheres", Flags)!.GetValue(fileControls)!;
+                    Click((Button)fileSpheres.Single().Content);
+                    Assert(WaitForMarker(fileMarker).Split('\n')[0] == file, "Sphere did not open the associated file");
+                }
+                finally { ((IDisposable)fileControls).Dispose(); fileHost.Close(); }
+            }
+            finally
+            {
+                Registry.CurrentUser.DeleteSubKeyTree("Software\\Classes\\" + extension, false);
+                Registry.CurrentUser.DeleteSubKeyTree("Software\\Classes\\" + progId, false);
+            }
+            File.Delete(file);
+            Call(window, "EditFavorite", Saved()); Layout(window);
+            Click(Named<Button>(window, "Сохранить")); Layout(window);
+            Assert(Find<TextBlock>(window).Any(t => t.Text == "Выберите существующий файл, программу или ярлык."), "Missing file was accepted");
+            Console.WriteLine("PASS DOCX save/reopen, shell file/shortcut icons, monochrome document preview, .lnk launch with arguments and working directory, arbitrary file association from list and sphere, missing-file validation");
         }
         finally { window.Close(); app.Shutdown(); }
     }
