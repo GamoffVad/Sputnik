@@ -272,17 +272,11 @@ public partial class MainWindow
         Row(page, Labeled("Шрифт", fonts), Labeled("Цвет новых заметок", noteColors));
         (string Key, string Label, double Min, double Max, double Initial, string Unit)[] sizes =
         [
-            ("petScale", "Размер питомца", 60, 160, 100, "%"), ("sphereScale", "Размер сфер", 60, 160, 100, "%"),
+            ("sphereScale", "Размер сфер", 60, 160, 100, "%"),
             ("sphereSpread", "Между сферами", 0, 100, 100, "%"), ("sphereOffset", "Отступ от питомца", DesktopControls.MinimumSphereOffset, DesktopControls.MaximumSphereOffset, DesktopControls.DefaultSphereOffset, " пкс"),
         ];
         var sliders = new Dictionary<string, Slider>();
         var sizeFields = new List<FrameworkElement>();
-        var smoothing = new CheckBox
-        {
-            Content = "Сглаживание WPF",
-            IsChecked = DesktopPetWindow.IsSmoothingOn(state),
-            ToolTip = "Сглаживать изображение питомца при отображении"
-        };
         bool previewing = false;
         Action flushAppearance = () => { };
         var topmost = new CheckBox { Content = "Поверх всех окон", IsChecked = DesktopPetWindow.IsTopmostOn(state),
@@ -317,18 +311,16 @@ public partial class MainWindow
         glass.Unchecked += (_, _) => MaterialChanged();
         transparency.ValueChanged += (_, _) => MaterialChanged();
         Row(page, glass, materialField);
-        void PreviewSizes(bool showSpheres = false)
+        void PreviewSpheres()
         {
             if (!page.IsVisible) return;
             previewing = true;
-            Desktop?.PreviewAppearanceSizes(sliders["petScale"].Value, sliders["sphereScale"].Value,
-                sliders["sphereSpread"].Value, sliders["sphereOffset"].Value, smoothing.IsChecked == true);
-            if (showSpheres)
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
-                {
-                    // Show after the outside-click hook has handled the slider click.
-                    if (page.IsVisible) Desktop?.PreviewFavoriteSpheres();
-                }));
+            Desktop?.PreviewSphereSizes(sliders["sphereScale"].Value, sliders["sphereSpread"].Value, sliders["sphereOffset"].Value);
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                // Show after the outside-click hook has handled the slider click.
+                if (page.IsVisible) Desktop?.PreviewFavoriteSpheres();
+            }));
         }
         void RestoreSizes()
         {
@@ -354,7 +346,7 @@ public partial class MainWindow
                 Frame.InvalidateVisual();
             }
             ShowSize();
-            slider.ValueChanged += (_, _) => { ShowSize(); PreviewSizes(entry.Key != "petScale"); };
+            slider.ValueChanged += (_, _) => { ShowSize(); PreviewSpheres(); };
             AutomationProperties.SetName(slider, entry.Label);
             if (entry.Key == "sphereOffset")
                 slider.ToolTip = "Отрицательные значения приближают сферы к центру питомца";
@@ -365,17 +357,7 @@ public partial class MainWindow
             sizeFields.Add(field);
         }
         Row(page, sizeFields.Take(2).ToArray());
-        Row(page, sizeFields.Skip(2).ToArray());
-        smoothing.Click += (_, _) => PreviewSizes();
-        page.Children.Add(smoothing);
-        var speed = new Slider { Minimum=.25, Maximum=2, TickFrequency=.05, IsSnapToTickEnabled=true, Value=state["animationSpeed"]?.GetValue<double>()??1 };
-        AutomationProperties.SetName(speed,"Скорость анимаций");
-        var speedLabel = Text("", "Muted",12);
-        void ShowSpeed() => speedLabel.Text=$"Скорость анимаций · {speed.Value:0.00}×";
-        ShowSpeed();
-        speed.ValueChanged += (_,_) => {ShowSpeed();if(page.IsVisible){previewing=true;Desktop?.PreviewPlaybackSpeed(speed.Value);}};
-        page.Children.Add(speedLabel);page.Children.Add(speed);
-        page.Children.Add(Button("Обычная скорость · 1×",()=>speed.Value=1));
+        page.Children.Add(sizeFields[2]);
         var status = Status();
         Button IconAction(string label, string geometry, Action action, bool primary = false)
         {
@@ -411,8 +393,6 @@ public partial class MainWindow
                     }
                     workspace["font"] = fonts.SelectedItem as string ?? "Segoe UI";
                     workspace["noteColorMode"] = noteColors.SelectedIndex == 1 ? "auto" : "pet";
-                    workspace["petSmoothing"] = smoothing.IsChecked == true;
-                    workspace["animationSpeed"] = speed.Value;
                     workspace["petTopmost"] = topmost.IsChecked == true;
                     workspace["windowGlass"] = glass.IsChecked == true;
                     workspace["windowTransparency"] = transparency.Value;
@@ -435,12 +415,12 @@ public partial class MainWindow
         }
         foreach (var select in new[] { mode, fonts, noteColors })
             select.SelectionChanged += (_, _) => ScheduleSave(true);
-        foreach (var check in new[] { topmost, glass, smoothing })
+        foreach (var check in new[] { topmost, glass })
         {
             check.Checked += (_, _) => ScheduleSave(true);
             check.Unchecked += (_, _) => ScheduleSave(true);
         }
-        foreach (var slider in sliders.Values.Concat(new[] { speed, transparency }))
+        foreach (var slider in sliders.Values.Append(transparency))
             slider.ValueChanged += (_, _) => ScheduleSave();
         foreach (var input in new[] { background, surface, accent })
             input.TextChanged += (_, _) => ScheduleSave();
@@ -450,7 +430,7 @@ public partial class MainWindow
             pending = false;
             UpdateWorkspace(workspace =>
             {
-                foreach (string key in sizes.Select(entry => entry.Key).Concat(new[] { "font", "customTheme", "appearanceMode", "petSmoothing", "petTopmost", "noteColorMode", "windowGlass", "windowTransparency", "animationSpeed" })) workspace.Remove(key);
+                foreach (string key in sizes.Select(entry => entry.Key).Concat(new[] { "font", "customTheme", "appearanceMode", "petTopmost", "noteColorMode", "windowGlass", "windowTransparency" })) workspace.Remove(key);
                 workspace["themed"] = true;
             }, true);
             previewing = false;

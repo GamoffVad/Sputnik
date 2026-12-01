@@ -87,6 +87,7 @@ public partial class MainWindow
             removed.Margin = new Thickness(0, 0, 8, 0);
             undoRow.Children.Add(removed); page.Children.Add(undoRow);
         }
+        var saveDisplaySettings = AddPetDisplaySettings(page, workspace);
         var motions = Button("Настроить движения", () => { if (Desktop is { } app) app.ShowWorkspace("motion"); else OpenSection("motion"); });
         motions.HorizontalAlignment = HorizontalAlignment.Stretch; motions.HorizontalContentAlignment = HorizontalAlignment.Center;
         page.Children.Add(motions);
@@ -126,6 +127,7 @@ public partial class MainWindow
         void Apply()
         {
             if (select.SelectedIndex < 0) return;
+            saveDisplaySettings();
             SelectPet(Value(pets[select.SelectedIndex], "id"), useTheme.IsChecked == true);
         }
         remove.Click += (_, _) =>
@@ -156,6 +158,94 @@ public partial class MainWindow
         page.Loaded += async (_, _) => await Preview();
         page.Unloaded += (_, _) => { revision++; image.Source = null; };
         page.IsVisibleChanged += async (_, _) => { if (page.IsVisible && page.IsLoaded) await Preview(); else { revision++; image.Source = null; } };
+    }
+
+    private Action AddPetDisplaySettings(StackPanel page, JsonObject workspace)
+    {
+        var heading = Text("Размер и анимация", size: 13);
+        heading.FontWeight = FontWeights.SemiBold;
+        heading.Margin = new Thickness(0, 6, 0, 6);
+        page.Children.Add(heading);
+
+        var size = new Slider
+        {
+            Minimum = 60, Maximum = 160, TickFrequency = 5, IsSnapToTickEnabled = true,
+            Value = workspace["petScale"]?.GetValue<double>() ?? 100
+        };
+        var speed = new Slider
+        {
+            Minimum = .25, Maximum = 2, TickFrequency = .05, IsSnapToTickEnabled = true,
+            Value = workspace["animationSpeed"]?.GetValue<double>() ?? 1
+        };
+        StackPanel SliderField(string label, Slider slider, Func<string> value)
+        {
+            var field = Labeled(label, slider);
+            AutomationProperties.SetName(slider, label);
+            var title = (TextBlock)AutomationProperties.GetLabeledBy(slider);
+            void UpdateTitle() => title.Text = $"{label} · {value()}";
+            UpdateTitle();
+            slider.ValueChanged += (_, _) => UpdateTitle();
+            return field;
+        }
+        Row(page, SliderField("Размер питомца", size, () => $"{size.Value:0}%"),
+            SliderField("Скорость анимаций", speed, () => $"{speed.Value:0.00}×"));
+
+        var smoothing = new CheckBox
+        {
+            Content = "Сглаживание",
+            IsChecked = DesktopPetWindow.IsSmoothingOn(workspace),
+            VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "Сглаживать изображение питомца при отображении"
+        };
+        AutomationProperties.SetName(smoothing, "Сглаживание");
+        page.Children.Add(Actions(smoothing, Button("Обычная скорость · 1×", () => speed.Value = 1)));
+        var status = Status(11);
+        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        page.Children.Add(status);
+
+        var autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        bool pending = false;
+        void SaveSettings()
+        {
+            autosave.Stop();
+            if (!pending) return;
+            try
+            {
+                UpdateWorkspace(state =>
+                {
+                    state["petScale"] = size.Value;
+                    state["animationSpeed"] = speed.Value;
+                    state["petSmoothing"] = smoothing.IsChecked == true;
+                });
+                pending = false;
+                status.Text = "";
+            }
+            catch (Exception error) { status.Text = "Не удалось сохранить настройки. " + error.Message; }
+        }
+        void ScheduleSave()
+        {
+            pending = true;
+            autosave.Stop();
+            autosave.Start();
+        }
+        void PreviewAppearance()
+        {
+            Desktop?.PreviewPetAppearance(size.Value, smoothing.IsChecked == true);
+            ScheduleSave();
+        }
+
+        size.ValueChanged += (_, _) => PreviewAppearance();
+        speed.ValueChanged += (_, _) =>
+        {
+            Desktop?.PreviewPlaybackSpeed(speed.Value);
+            ScheduleSave();
+        };
+        smoothing.Checked += (_, _) => PreviewAppearance();
+        smoothing.Unchecked += (_, _) => PreviewAppearance();
+        autosave.Tick += (_, _) => SaveSettings();
+        page.IsVisibleChanged += (_, _) => { if (!page.IsVisible) SaveSettings(); };
+        page.Unloaded += (_, _) => SaveSettings();
+        return SaveSettings;
     }
 
     private static ImageSource PetPortrait(JsonObject pet, string root)

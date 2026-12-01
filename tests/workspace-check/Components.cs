@@ -90,11 +90,55 @@ partial class Check
                 Assert(frame.BorderThickness==new Thickness(0),"Slider has focus border: "+name);
                 Invoke(controls,"HideSpheres");
             }
-            Find<Slider>(window).Single(s=>AutomationProperties.GetName(s)=="Размер питомца").Value=125; Layout(window);
-            Assert(!Visible(),"Pet size alone should not reopen spheres");
             Assert(!Find<Button>(window).Any(b=>AutomationProperties.GetName(b)=="Показать сферы"),"Manual preview button remains");
+            Assert(!Find<Slider>(window).Any(s=>AutomationProperties.GetName(s) is "Размер питомца" or "Скорость анимаций"),"Pet sliders remain in appearance");
+            Assert(!Find<CheckBox>(window).Any(c=>c.Content?.ToString()?.StartsWith("Сглаживание")==true),"Smoothing remains in appearance");
             Render(window,"appearance-auto-spheres-no-border");
-            Console.WriteLine("PASS: sphere size/spread/offset each automatically show hidden spheres; pet size alone does not; slider focus has no border; manual preview button removed.");
+            Invoke(window,"OpenSection","pets"); Layout(window);
+            Slider PetSlider(string name) => Find<Slider>(window).Single(s=>AutomationProperties.GetName(s)==name);
+            CheckBox Smoothing() => Find<CheckBox>(window).Single(c=>AutomationProperties.GetName(c)=="Сглаживание");
+            var size=PetSlider("Размер питомца");
+            var speed=PetSlider("Скорость анимаций");
+            size.Value=95;
+            size.Value=100;
+            double normalWidth=pet.Width, orbSize=(double)controlsType.GetField("orbSize",Flags)!.GetValue(controls)!;
+            size.Value=125;
+            speed.Value=1.5;
+            Smoothing().IsChecked=true;
+            Layout(window);
+            Assert(Math.Abs(pet.Width-normalWidth*1.25)<1,"Pet size did not preview immediately");
+            Assert((double)petType.GetField("playbackSpeed",Flags)!.GetValue(pet)! == 1.5,"Animation speed did not preview immediately");
+            Assert(RenderOptions.GetBitmapScalingMode((Image)petType.GetField("sprite",Flags)!.GetValue(pet)!)==BitmapScalingMode.HighQuality,"Smoothing did not preview immediately");
+            Assert(!Visible() && (double)controlsType.GetField("orbSize",Flags)!.GetValue(controls)! == orbSize,"Pet settings changed the spheres");
+
+            var resetSpeed=Find<Button>(window).Single(b=>Equals(b.Content,"Обычная скорость · 1×"));
+            resetSpeed.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(speed.Value==1,"Default speed button did not reset speed");
+            speed.Value=1.5;
+            // Hide before the debounce timer fires, then navigate and reset appearance.
+            window.Hide();
+            JsonNode Saved() => JsonNode.Parse(File.ReadAllText(Path.Combine(data,"workspace.json")))!;
+            Assert(Saved()["petScale"]?.GetValue<double>()==125 && Saved()["animationSpeed"]?.GetValue<double>()==1.5 &&
+                Saved()["petSmoothing"]?.GetValue<bool>()==true,"Hiding the pets panel lost pending settings");
+            window.Show();
+            Invoke(window,"OpenSection","theme"); Layout(window);
+            Find<Button>(window).Single(b=>AutomationProperties.GetName(b)=="Сбросить").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Invoke(window,"OpenSection","pets");
+            window.Width=410; window.Height=480; Layout(window);
+            Assert(PetSlider("Размер питомца").Value==125 && PetSlider("Скорость анимаций").Value==1.5 &&
+                Smoothing().IsChecked==true,"Appearance reset or reopening changed the saved pet preferences");
+            var scroll=Find<ScrollViewer>(window).First();
+            Assert(scroll.ScrollableHeight<1,"Pet controls require scrolling at the normal panel size");
+            var portrait=Find<Image>(window).Single(i=>AutomationProperties.GetName(i)=="Предпросмотр выбранного питомца");
+            var deadline=DateTime.UtcNow.AddSeconds(3);
+            while (portrait.Source is null && DateTime.UtcNow<deadline)
+            {
+                Thread.Sleep(20);
+                Layout(window);
+            }
+            Assert(portrait.Source is not null,"Pet portrait did not load");
+            Render(window,"pets-display-settings");
+            Console.WriteLine("PASS: sphere preview and pet settings are independent; pet size, speed, and smoothing preview immediately, save on hide, and survive appearance reset.");
         }
         finally
         {

@@ -177,7 +177,7 @@ partial class Check
                         var sliders=Find<Slider>(window).ToArray();
                         foreach(var slider in sliders) slider.Value=i%2==0?slider.Minimum:slider.Maximum;
                         Layout(window);
-                        if(Find<Slider>(window).Count()!=6 || Find<TextBlock>(window).Count(t=>t.Text.StartsWith("Размер питомца ·"))!=1)
+                        if(Find<Slider>(window).Count()!=4 || Find<TextBlock>(window).Count(t=>t.Text.StartsWith("Размер сфер ·"))!=1)
                             throw new Exception("Duplicate appearance controls after resize/update");
                     }
                     window.Width=450;
@@ -193,7 +193,7 @@ partial class Check
                 Layout(window);
                 Button Action(string label) => Find<Button>(window).Single(x => AutomationProperties.GetName(x) == label);
                 Assert(!Find<Button>(window).Any(b=>AutomationProperties.GetName(b)=="Показать сферы"),"Manual sphere preview button remains");
-                foreach (string label in new[] { "Сохранить", "Сбросить" })
+                foreach (string label in new[] { "Сбросить", "Импорт и экспорт" })
                 {
                     var button = Action(label);
                     if (button.Content is not System.Windows.Shapes.Path || !Equals(button.ToolTip, label))
@@ -204,27 +204,28 @@ partial class Check
                 Layout(window);
                 var background = Find<TextBox>(window).Single(x => AutomationProperties.GetName(x) == "Фон");
                 background.Text = "invalid";
-                Action("Сохранить").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                if (!window.IsVisible || !Find<TextBlock>(window).Any(x => x.Text.Contains("#RRGGBB")))
-                    throw new Exception("Invalid appearance save must show error and keep window open");
+                var deadline = DateTime.UtcNow.AddSeconds(2);
+                while (DateTime.UtcNow < deadline && !Find<TextBlock>(window).Any(x => x.Text.Contains("#RRGGBB")))
+                {
+                    System.Threading.Thread.Sleep(20);
+                    Layout(window);
+                }
+                Assert(window.IsVisible && Find<TextBlock>(window).Any(x => x.Text.Contains("#RRGGBB")),"Invalid palette did not show an error");
                 background.Text = "#181C20";
-                var petScale = Find<Slider>(window).Single(x => AutomationProperties.GetName(x) == "Размер питомца");
-                petScale.Value = 130;
+                Find<Slider>(window).Single(x => AutomationProperties.GetName(x) == "Размер сфер").Value = 130;
                 Render(window, "appearance-icons");
-                Action("Сохранить").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Hide();
                 var saved = JsonNode.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(data,"workspace.json")))!;
-                if (window.IsVisible || saved["petScale"]!.GetValue<double>() != 130 || saved["appearanceMode"]!.GetValue<string>() != "custom")
-                    throw new Exception("Save did not persist settings and close appearance window");
+                Assert(saved["sphereScale"]?.GetValue<double>()==130 && saved["appearanceMode"]?.ToString()=="custom","Appearance did not save on hide");
                 window.Show();
                 Call("OpenSection", "theme");
                 Layout(window);
                 Action("Сбросить").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Layout(window);
                 saved = JsonNode.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(data,"workspace.json")))!;
-                if (!window.IsVisible || saved["petScale"] is not null || saved["customTheme"] is not null)
-                    throw new Exception("Reset failed");
+                Assert(window.IsVisible && saved["sphereScale"] is null && saved["customTheme"] is null,"Appearance reset failed");
                 Render(window, "appearance-icons-default");
-                Console.WriteLine("PASS: two appearance icon actions with tooltips/accessibility names; invalid save stays open with error; valid save persists and closes; reset restores defaults. Isolated test settings.");
+                Console.WriteLine("PASS: appearance actions, palette validation, autosave, sphere size and reset. Isolated test settings.");
                 return;
             }
             Call("OpenSection", "chat");
