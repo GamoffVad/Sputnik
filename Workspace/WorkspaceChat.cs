@@ -18,7 +18,7 @@ public partial class MainWindow
         if (active is null) { chats.Create(); active = chats.Active()!; }
         displayedChat = active["id"]!.ToString();
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var history = WorkspaceUi.IconButton("История чатов", "M8 3A5 5 0 1 1 3 8 M1 3V8H6 M8 5V8L10 10");
+        var history = WorkspaceUi.IconButton("История чатов", "M2 8A6 6 0 1 0 8 2A6.5 6.5 0 0 0 3.5 3.83L2 5.33 M2 2V5.33H5.33 M8 4.67V8L10.67 9.33");
         history.Click += (_, _) => ShowChatHistory();
         actions.Children.Add(history);
         var create = WorkspaceUi.IconButton("Новый чат", "M8 2V14 M2 8H14");
