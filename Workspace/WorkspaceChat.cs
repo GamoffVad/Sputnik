@@ -98,13 +98,13 @@ public partial class MainWindow
         var field = new Grid();
         field.Children.Add(input);
         field.Children.Add(hint);
-        var composer = new DockPanel { Margin = new Thickness(4) };
+        var composer = new DockPanel { Margin = new Thickness(5, 5, 5, 5) };
         submit.Margin = new Thickness(4, 0, 0, 0);
         submit.VerticalAlignment = VerticalAlignment.Bottom;
         DockPanel.SetDock(submit, Dock.Right);
         composer.Children.Add(submit);
         composer.Children.Add(field);
-        var composerFrame = new Border { Child = composer, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1) };
+        var composerFrame = new Border { Child = composer, CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1) };
         composerFrame.UseTheme(Border.BackgroundProperty, "Field");
         composerFrame.UseTheme(Border.BorderBrushProperty, "Line");
         input.GotKeyboardFocus += (_, _) => composerFrame.UseTheme(Border.BorderBrushProperty, "Accent");
@@ -144,18 +144,46 @@ public partial class MainWindow
             content.FontSize = 14;
             AutomationProperties.SetName(content, user ? "Ваше сообщение" : "Ответ модели");
             var messageBody = new StackPanel();
-            var author = Text(user ? "Вы" : "Спутник", "Muted", 11);
-            author.FontWeight = FontWeights.SemiBold;
-            author.Margin = new Thickness(0, 0, 0, 5);
-            messageBody.Children.Add(author);
-            messageBody.Children.Add(content);
-            var bubble = new Border
+            Border bubble;
+            if (user)
             {
-                Child = messageBody, Padding = new Thickness(user ? 12 : 2, 10, user ? 12 : 2, 10),
-                Margin = new Thickness(user ? 32 : 0, 0, user ? 0 : 16, 12),
-                CornerRadius = new CornerRadius(12), HorizontalAlignment = user ? HorizontalAlignment.Right : HorizontalAlignment.Stretch
-            };
-            if (user) bubble.UseTheme(Border.BackgroundProperty, "Hover");
+                content.UseTheme(Control.ForegroundProperty, "AccentInk");
+                messageBody.Children.Add(content);
+                bubble = new Border
+                {
+                    Child = messageBody, Padding = new Thickness(14, 9, 14, 10),
+                    Margin = new Thickness(40, 0, 2, 14), CornerRadius = new CornerRadius(16, 16, 4, 16),
+                    HorizontalAlignment = HorizontalAlignment.Right
+                };
+                bubble.UseTheme(Border.BackgroundProperty, "Accent");
+            }
+            else
+            {
+                var avatar = new Border
+                {
+                    Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 8, 0),
+                    Child = new TextBlock { Text = "С", FontSize = 11, FontWeight = FontWeights.Bold,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                };
+                avatar.UseTheme(Border.BackgroundProperty, "Accent");
+                ((TextBlock)avatar.Child).UseTheme(TextBlock.ForegroundProperty, "AccentInk");
+                var author = Text("Спутник", "Muted", 11);
+                author.FontWeight = FontWeights.SemiBold;
+                author.VerticalAlignment = VerticalAlignment.Center;
+                var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+                header.Children.Add(avatar);
+                header.Children.Add(author);
+                messageBody.Children.Add(header);
+                messageBody.Children.Add(content);
+                bubble = new Border
+                {
+                    Child = messageBody, Padding = new Thickness(13, 10, 13, 12),
+                    Margin = new Thickness(2, 0, 24, 14), CornerRadius = new CornerRadius(4, 16, 16, 16),
+                    HorizontalAlignment = HorizontalAlignment.Stretch, BorderThickness = new Thickness(1)
+                };
+                bubble.UseTheme(Border.BackgroundProperty, "Field");
+                bubble.UseTheme(Border.BorderBrushProperty, "Line");
+            }
             chatHistory.Children.Add(bubble);
             if (animate && index == messages.Length - 1) WorkspaceUi.Reveal(bubble);
         }
@@ -163,7 +191,17 @@ public partial class MainWindow
         renderedMessages.AddRange(messages);
         if (messages.Length == 0)
         {
-            var empty = new StackPanel { Margin = new Thickness(3, 18, 3, 12) };
+            var empty = new StackPanel { Margin = new Thickness(3, 28, 3, 12) };
+            var badge = new Border
+            {
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(22), HorizontalAlignment = HorizontalAlignment.Left,
+                Margin = new Thickness(0, 0, 0, 14),
+                Child = new TextBlock { Text = "С", FontSize = 20, FontWeight = FontWeights.Bold,
+                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+            };
+            badge.UseTheme(Border.BackgroundProperty, "Accent");
+            ((TextBlock)badge.Child).UseTheme(TextBlock.ForegroundProperty, "AccentInk");
+            empty.Children.Add(badge);
             var title = Text("С чего начнём?", size: 22); title.FontWeight = FontWeights.SemiBold;
             empty.Children.Add(title);
             var detail = Text("Задайте вопрос, обсудите идею или попросите помочь с планом.", "Muted", 13);
