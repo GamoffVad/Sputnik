@@ -335,8 +335,18 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal void ApplyAppearanceSizes(double petPercent, double spherePercent, double spreadPercent, double offset, bool smoothing)
     {
+        ApplyPetAppearance(petPercent, smoothing);
+        ApplySphereSizes(spherePercent, spreadPercent, offset);
+    }
+
+    internal void ApplyPetAppearance(double percent, bool smoothing)
+    {
         RenderOptions.SetBitmapScalingMode(sprite, PetScalingMode(smoothing));
-        ResizePet(Compatibility.Clamp(petPercent, 60, 160) / 100);
+        ResizePet(Compatibility.Clamp(percent, 60, 160) / 100);
+    }
+
+    internal void ApplySphereSizes(double spherePercent, double spreadPercent, double offset)
+    {
         controls.SetSphereSize(DesktopControls.DefaultOrbSize * Compatibility.Clamp(spherePercent, 60, 160) / 100);
         controls.SetSphereSpread(Compatibility.Clamp(spreadPercent, 0, 100) / 100);
         controls.SetSphereOffset(Compatibility.Clamp(offset, DesktopControls.MinimumSphereOffset, DesktopControls.MaximumSphereOffset));

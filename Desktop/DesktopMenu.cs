@@ -186,7 +186,7 @@ internal sealed partial class DesktopControls
             "motion" => (400d, Math.Min(438d, 140d + 33d * Math.Max(1, (pet as DesktopPetWindow)?.AnimationCount ?? 0))),
             "manage" => (378d, 332d),
             "theme" => (378d, 432d),
-            "pets" => (410d, 394d),
+            "pets" => (410d, 480d),
             "favorites" => (428d, 370d),
             "model" => (410d, 360d),
             "reminders" => (376d, 242d),

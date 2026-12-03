@@ -78,26 +78,45 @@ internal sealed partial class StickyNoteWindow
         }
     }
 
-    // Tables and code on the clipboard become real note blocks; everything else keeps the default paste.
+    private static string? ReadClipboardText(IDataObject data, string format)
+    {
+        try { return data.GetData(format) as string; }
+        catch (System.Runtime.InteropServices.ExternalException) { return null; }
+    }
+
     private void OnPaste(object sender, DataObjectPastingEventArgs e)
     {
-        string? text, html;
-        try
-        {
-            text = e.DataObject.GetDataPresent(DataFormats.UnicodeText) ? e.DataObject.GetData(DataFormats.UnicodeText) as string : null;
-            html = e.DataObject.GetDataPresent(DataFormats.Html) ? e.DataObject.GetData(DataFormats.Html) as string : null;
-        }
-        catch (System.Runtime.InteropServices.ExternalException) { return; }
-        if (string.IsNullOrWhiteSpace(text) && ClipboardImage(e.DataObject) is { } picture)
+        var data = e.DataObject;
+        string? text = ReadClipboardText(data, DataFormats.UnicodeText) ?? ReadClipboardText(data, DataFormats.Text);
+        if (string.IsNullOrWhiteSpace(text) && ClipboardImage(data) is { } picture)
         {
             e.CancelCommand();
             TryInsertImage(picture);
             return;
         }
-        if (editor.CaretPosition.Paragraph?.Parent is TableCell) return;
-        if (StickyNotePaste.Detect(text, html) is not { } pasted) return;
-        e.CancelCommand();
 
+        if (editor.CaretPosition.Paragraph?.Parent is not TableCell &&
+            StickyNotePaste.Detect(text, ReadClipboardText(data, DataFormats.Html)) is { } pasted)
+        {
+            e.CancelCommand();
+            InsertPastedBlocks(pasted);
+            return;
+        }
+
+        // WPF can fail to reload composite fonts in clipboard XAML. Its RTF export can also
+        // turn the font's name into visible text, so use the Unicode copy for those fragments.
+        if (e.FormatToApply != DataFormats.Xaml && e.FormatToApply != DataFormats.XamlPackage) return;
+        bool compositeFont = text is { Length: > 0 } &&
+            ReadClipboardText(data, DataFormats.Xaml)?.Contains("<FontFamily.FamilyMaps>", StringComparison.Ordinal) == true;
+        if (!compositeFont && ReadClipboardText(data, DataFormats.Rtf) is { Length: > 0 } rtf)
+            e.DataObject = new DataObject(DataFormats.Rtf, rtf);
+        else if (text is { Length: > 0 })
+            e.DataObject = new DataObject(DataFormats.UnicodeText, text);
+        else e.CancelCommand();
+    }
+
+    private void InsertPastedBlocks(StickyNoteContent.BlockData[] pasted)
+    {
         var scratch = new FlowDocument();
         StickyNoteContent.Write(scratch.Blocks, pasted, Check);
         var created = scratch.Blocks.ToList();

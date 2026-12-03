@@ -210,8 +210,8 @@ public partial class App : Application
     }
     internal void ResetReminder(string id) => reminders?.Forget(id);
     internal void PreviewFavoriteSpheres() => pet?.ShowFavoriteSpheres();
-    internal void PreviewAppearanceSizes(double petScale, double sphereScale, double spread, double offset, bool smoothing) =>
-        pet?.ApplyAppearanceSizes(petScale, sphereScale, spread, offset, smoothing);
+    internal void PreviewPetAppearance(double size, bool smoothing) => pet?.ApplyPetAppearance(size, smoothing);
+    internal void PreviewSphereSizes(double size, double spread, double offset) => pet?.ApplySphereSizes(size, spread, offset);
 
     internal static JsonObject ReadHotkeys() => File.Exists(HotkeysFile)
         ? JsonNode.Parse(File.ReadAllText(HotkeysFile)) as JsonObject ?? new()
