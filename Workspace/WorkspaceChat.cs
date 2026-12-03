@@ -54,7 +54,9 @@ public partial class MainWindow
         status.Margin = new Thickness(2, 0, 0, 5);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
         status.Unloaded += (_, _) => WorkspaceUi.SetWaiting(status, false);
-        var submit = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon, true);
+        var submit = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon);
+        submit.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSendButton");
+        submit.Width = submit.Height = 32;
         bool pending = false;
         void UpdateComposer() => submit.IsEnabled = !pending && !sending && !string.IsNullOrWhiteSpace(input.Text);
         chatSendState = UpdateComposer;
@@ -99,7 +101,7 @@ public partial class MainWindow
         field.Children.Add(input);
         field.Children.Add(hint);
         var composer = new DockPanel { Margin = new Thickness(5, 5, 5, 5) };
-        submit.Margin = new Thickness(4, 0, 0, 0);
+        submit.Margin = new Thickness(4, 0, 2, 3);
         submit.VerticalAlignment = VerticalAlignment.Bottom;
         DockPanel.SetDock(submit, Dock.Right);
         composer.Children.Add(submit);
