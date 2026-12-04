@@ -43,34 +43,52 @@ static class Check
         bitmap.Render(root); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path); png.Save(file);
     }
-    // WScript.Shell saves through the ANSI code page, so on runners without a Cyrillic locale it cannot write
-    // into a Unicode path. Save beside it under an ASCII name and move the file into place.
+    // WScript.Shell goes through the ANSI code page, so on runners without a Cyrillic locale it loses
+    // Unicode paths. IShellLinkW/IPersistFile are Unicode throughout.
+    [ComImport, Guid("00021401-0000-0000-C000-000000000046")] class ShellLinkObject { }
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IShellLinkW
+    {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder file, int max, IntPtr data, uint flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder text, int max);
+        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string text);
+        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder directory, int max);
+        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string directory);
+        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder arguments, int max);
+        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string arguments);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int show);
+        void SetShowCmd(int show);
+        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] System.Text.StringBuilder path, int max, out int index);
+        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string path, int index);
+        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string path, uint reserved);
+        void Resolve(IntPtr window, uint flags);
+        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string file);
+    }
+    [ComImport, Guid("0000010b-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPersistFileW
+    {
+        void GetClassID(out Guid id);
+        [PreserveSig] int IsDirty();
+        void Load([MarshalAs(UnmanagedType.LPWStr)] string file, uint mode);
+        void Save([MarshalAs(UnmanagedType.LPWStr)] string file, [MarshalAs(UnmanagedType.Bool)] bool remember);
+        void SaveCompleted([MarshalAs(UnmanagedType.LPWStr)] string file);
+        void GetCurFile([MarshalAs(UnmanagedType.LPWStr)] out string file);
+    }
     static void CreateShortcut(string path, string executable, string arguments, string directory)
     {
-        string staging = IOPath.Combine(IOPath.GetTempPath(), "sputnik-" + Guid.NewGuid().ToString("N") + ".lnk");
+        var link = (IShellLinkW)new ShellLinkObject();
         try
         {
-            SaveShortcut(staging, executable, arguments, directory);
-            File.Move(staging, path, true);
+            link.SetPath(executable);
+            link.SetArguments(arguments);
+            link.SetWorkingDirectory(directory);
+            ((IPersistFileW)link).Save(path, true);
         }
-        finally { if (File.Exists(staging)) File.Delete(staging); }
-    }
-    static void SaveShortcut(string path, string executable, string arguments, string directory)
-    {
-        object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
-        object? shortcut = null;
-        try
-        {
-            shortcut = shell.GetType().InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, shell, new object[] { path })!;
-            foreach (var property in new[] { ("TargetPath", executable), ("Arguments", arguments), ("WorkingDirectory", directory) })
-                shortcut.GetType().InvokeMember(property.Item1, BindingFlags.SetProperty, null, shortcut, new object[] { property.Item2 });
-            shortcut.GetType().InvokeMember("Save", BindingFlags.InvokeMethod, null, shortcut, null);
-        }
-        finally
-        {
-            if (shortcut is not null) Marshal.FinalReleaseComObject(shortcut);
-            Marshal.FinalReleaseComObject(shell);
-        }
+        finally { Marshal.FinalReleaseComObject(link); }
     }
     static string WaitForMarker(string path)
     {
