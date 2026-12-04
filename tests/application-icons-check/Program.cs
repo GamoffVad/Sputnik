@@ -43,7 +43,19 @@ static class Check
         bitmap.Render(root); var png = new PngBitmapEncoder(); png.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path); png.Save(file);
     }
+    // WScript.Shell saves through the ANSI code page, so on runners without a Cyrillic locale it cannot write
+    // into a Unicode path. Save beside it under an ASCII name and move the file into place.
     static void CreateShortcut(string path, string executable, string arguments, string directory)
+    {
+        string staging = IOPath.Combine(IOPath.GetTempPath(), "sputnik-" + Guid.NewGuid().ToString("N") + ".lnk");
+        try
+        {
+            SaveShortcut(staging, executable, arguments, directory);
+            File.Move(staging, path, true);
+        }
+        finally { if (File.Exists(staging)) File.Delete(staging); }
+    }
+    static void SaveShortcut(string path, string executable, string arguments, string directory)
     {
         object shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
         object? shortcut = null;
