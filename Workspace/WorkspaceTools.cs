@@ -22,11 +22,7 @@ public partial class MainWindow
     ];
     private void NavigateTool(string id) { if (Desktop is { } app) app.ShowWorkspace(id); else OpenSection(id); }
     private StackPanel ToolPage(string title) => PageFields(title, Button("Назад", () => NavigateTool("tools")), 19);
-    private void ShowTools()
-    {
-        var page = PageFields("Инструменты", titleSize: 20);
-        foreach (var tool in ToolPages) Entry(page, tool.Title, tool.Detail, Button("Открыть", () => NavigateTool(tool.Id)));
-    }
+    private void ShowTools() => ShowToolTiles();
     private void ShowPersonalDates()
     {
         var page = ToolPage("Дни рождения и даты");
