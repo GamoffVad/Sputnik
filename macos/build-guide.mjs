@@ -5,8 +5,8 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export const skippedChapters = ['Быстрые команды', 'Модули: погода и задачи', 'Синхронизация'];
-export const skippedBullets = ['• Быстрые команды', '• Профили', '• Синхронизация', '• Модули'];
+export const skippedChapters = ['Модули: погода и задачи', 'Синхронизация'];
+export const skippedBullets = ['• Синхронизация', '• Модули'];
 export const replacements = [
   ['Ctrl + два клика', '⌘ + два клика'], ['Ctrl + 2 клика', '⌘ + 2 клика'],
   ['%LOCALAPPDATA%\\Sputnik', '~/Library/Application Support/Sputnik'],

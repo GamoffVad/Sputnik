@@ -22,7 +22,7 @@
 | `eagle-check`, `beat-package-check` | Реальные пакеты питомцев из релиза | 1–2 мин | да | только релиз (скачивают пакеты, нужен payload) |
 | `installed-library-check` | Установленная библиотека питомцев пользователя | до 1 мин | да | нет (читает данные установленного приложения, запускать вручную) |
 | `legacy-smoke` | Сборка .NET Framework 4.8 (Windows 7), x64/x86 | 2–3 мин | да | сборка net48 в CI, запуск — `Run-Checks.ps1 -Legacy` |
-| `model-picker-check.mjs`, `picker-popover-check.mjs`, `pet-theme-check.mjs`, `personal-dates-check.mjs`, `reminder-rules-check.mjs`, `tools-check.mjs`, `guide-check.mjs` | Скрипты веб-интерфейса (Node.js) | секунды | нет | нет (запуск вручную) |
+| `model-picker-check.mjs`, `picker-popover-check.mjs`, `pet-theme-check.mjs`, `personal-dates-check.mjs`, `reminder-rules-check.mjs`, `tools-check.mjs`, `guide-check.mjs`, `commands-profiles-check.mjs` | Скрипты веб-интерфейса (Node.js) | секунды | нет | нет (запуск вручную) |
 
 `Run-Checks.ps1` последовательно запускает все WPF-проверки локально; `-Legacy` добавляет Windows 7.
 

@@ -48,6 +48,12 @@ final class MacHotkeys {
         handler = nil
     }
 
+    /// Drops every binding and registers the saved ones (used when another profile is switched in).
+    func reset(_ saved: [String: Any]) {
+        for section in Array(bindings.keys) { try? set(section, modifiers: 0, key: 0) }
+        restore(saved)
+    }
+
     func restore(_ saved: [String: Any]) {
         for (section, value) in saved {
             guard let shortcut = value as? [String: Any], let modifiers = shortcut["modifiers"] as? Int,

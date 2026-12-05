@@ -45,6 +45,10 @@ enum MacBridge {
             return try store.readFeature(payload as? String ?? "")
         case "writeData":
             try store.writeFeature(values["name"] as? String ?? "", values["value"])
+        case "createNote":
+            try app.createNote(payload as? String ?? "")
+        case "profileSync":
+            if values["phase"] as? String == "before" { await app.flushNotes() } else { app.reloadProfileData() }
         case "notifySound":
             ReminderRules.playSound()
         case "appearanceFonts":

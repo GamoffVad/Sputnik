@@ -120,19 +120,8 @@ final class MacStickyNotes {
         location = dataDirectory.appendingPathComponent("sticky-notes.json")
         sharingSettings = dataDirectory.appendingPathComponent("share.json")
         workspaceSettings = dataDirectory.appendingPathComponent("workspace.json")
-        if let stored = try? Data(contentsOf: location) {
-            records = (try? JSONDecoder().decode([StickyRecord].self, from: stored)) ?? []
-        } else {
-            records = []
-        }
-        // Notes made before creation times were recorded get the time of the first launch that knows about the field.
-        let now = Self.nowMilliseconds()
-        var stamped = false
-        for index in records.indices where records[index].created == nil {
-            records[index].created = now
-            stamped = true
-        }
-        if stamped { flush() }
+        records = []
+        if loadRecords() { flush() }
     }
 
     func toggle(palette: SputnikPalette) {
@@ -160,6 +149,47 @@ final class MacStickyNotes {
 
     func updatePalette(_ palette: SputnikPalette) {
         cards.values.forEach { $0.updatePalette(palette) }
+    }
+
+    /// Reads the notes file into `records`. Notes made before creation times were recorded get the time of the first
+    /// launch that knows about the field; returns true when any were stamped and the file should be rewritten.
+    private func loadRecords() -> Bool {
+        if let stored = try? Data(contentsOf: location) {
+            records = (try? JSONDecoder().decode([StickyRecord].self, from: stored)) ?? []
+        } else {
+            records = []
+        }
+        let now = Self.nowMilliseconds()
+        var stamped = false
+        for index in records.indices where records[index].created == nil {
+            records[index].created = now
+            stamped = true
+        }
+        return stamped
+    }
+
+    /// Replaces the open notes with the ones now in the file (another profile was switched in).
+    func reload(palette: SputnikPalette) {
+        let wasVisible = isVisible
+        pendingSave?.cancel()
+        pendingSave = nil
+        cards.values.forEach { $0.window.orderOut(nil) }
+        cards.removeAll()
+        _ = loadRecords()
+        if wasVisible { show(palette: palette) }
+    }
+
+    /// A new note with the given text, as made by a quick command.
+    func create(text: String, palette: SputnikPalette) {
+        var record = newRecord()
+        let body = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13)])
+        record.content = body.rtfd(from: NSRange(location: 0, length: body.length),
+                                   documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd])
+        records.append(record)
+        let card = open(record, palette: palette, offset: records.count - 1)
+        card.updatePalette(palette)
+        card.window.makeKeyAndOrderFront(nil)
+        saveSoon()
     }
 
     private static func nowMilliseconds() -> Int64 { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) }

@@ -500,6 +500,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func publish(_ message: [String: Any]) { browser?.publish(message) }
 
+    func createNote(_ text: String) throws {
+        guard let pet, let stickyNotes else { throw MacError("Заметки пока недоступны.") }
+        stickyNotes.create(text: text, palette: pet.palette)
+    }
+
+    func flushNotes() async {
+        guard let stickyNotes else { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            stickyNotes.flush { continuation.resume() }
+        }
+    }
+
+    /// Re-reads everything a profile switch rewrites: sticky notes, hotkeys and the workspace.
+    func reloadProfileData() {
+        guard let pet, let store else { return }
+        stickyNotes?.reload(palette: pet.palette)
+        hotkeys?.reset(store.readSettings("hotkeys.json"))
+        refreshPet()
+    }
+
     func hotkeyBindings() -> [String: Any] { store?.readSettings("hotkeys.json") ?? [:] }
 
     func setHotkey(_ section: String, modifiers: Int, key: Int) throws {

@@ -2,6 +2,8 @@ import {bindDatePicker,bindTimePicker,formatDate,formatTime,pickerField} from '.
 import {bindColorPicker} from './components/color-picker.js';
 import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
+import {parseQuickCommand,previewText} from './components/quick-command.js';
+import {SNAPSHOT_FILES,createProfile,deleteProfile,loadProfiles,renameProfile,switchProfile} from './components/profiles.js';
 import {SNOOZE_CHOICES,applyAction,dueReminder,isQuiet,nextOccurrence,soundOn} from './components/reminder-rules.js';
 import {calendarEntries,calendarRange,shiftDay} from './components/calendar-days.js';
 import {clockText,configureFocus,loadFocus,pauseFocus,phaseLabel,remaining,resetFocus,startFocus} from './components/focus-clock.js';
@@ -450,7 +452,7 @@ function openDateImport() {
   form.elements.list.focus();
 }
 let toolPage=null, calDay=new Date(), calMode='day', focusState=null, notifySettings={};
-const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['focus','Фокус','Рабочие интервалы и перерывы','timer']];
+const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['commands','Быстрые команды','Заметки, напоминания и таймер обычным текстом','message-circle'],['focus','Фокус','Рабочие интервалы и перерывы','timer'],['profiles','Профили','Отдельные заметки, избранное и сочетания клавиш','users']];
 const weekdayNames=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 const dayInput=value=>value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0');
 async function loadToolData() {
@@ -463,13 +465,13 @@ async function openTool(name) {
   toolPage=name||null;
   if(toolPage==='notes'){toolPage=null;go('notes');return;}
   if(toolPage==='dates'){toolPage=null;go('dates');return;}
-  try {await loadToolData();} catch(error){feedback(error.message);}
+  try {await loadToolData();if(toolPage==='profiles')await loadProfileData();} catch(error){feedback(error.message);}
   render();
   main.scrollTop=0;
 }
 function toolsPage() {
   if(!toolPage)return head('Инструменты')+'<div class="list">'+toolTiles.map(([key,title,detail,icon])=>'<button class="list-row" data-tool="'+key+'">'+glyph(icon)+'<span>'+escape(title)+'<small class="muted">'+escape(detail)+'</small></span></button>').join('')+'</div>';
-  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage};
+  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage,commands:commandsPage,profiles:profilesPage};
   const titles=Object.fromEntries(toolTiles.map(([key,title])=>[key,title]));
   return head(titles[toolPage]??'Инструменты',iconAction('Назад','back','data-tool=""'))+(pages[toolPage]??(()=>''))();
 }
@@ -581,6 +583,111 @@ function guidePage() {
   return head('Инструкция')+'<p class="muted">Подробное описание приложения. Прокручивайте вниз или выберите раздел.</p>'+
     '<nav class="guide-index" aria-label="Разделы инструкции">'+guide.map((item,index)=>'<button type="button" class="subtle" data-guide-chapter="'+index+'">'+escape(item.title)+'</button>').join('')+'</nav>'+
     guide.map(chapter).join('');
+}
+let profilesData=null, commandDraft=null, commandText='', profileConfirm=null;
+const isPlain=value=>value&&typeof value==='object'&&!Array.isArray(value);
+function commandsPage() {
+  return '<form class="form" id="command-form"><label>Что сделать<textarea name="text" rows="3" maxlength="10000">'+escape(commandText)+'</textarea></label>'+
+    '<p class="muted">заметка Купить молоко<br>напомни завтра в 10:00 позвонить<br>напомни через 20 минут проверить духовку<br>таймер на 25 минут</p>'+
+    '<p id="command-preview" role="status" style="white-space:pre-line"></p>'+
+    '<div class="actions">'+button('Предпросмотр','type="button" id="command-parse"')+button('Подтвердить','class="primary" type="submit" id="command-apply" disabled')+'</div></form>';
+}
+function bindCommands() {
+  const form=$('#command-form',main);
+  if(!form)return;
+  const preview=$('#command-preview',form), apply=$('#command-apply',form);
+  const reset=()=>{commandDraft=null;apply.disabled=true;preview.textContent='';};
+  form.elements.text.addEventListener('input',()=>{commandText=form.elements.text.value;reset();});
+  $('#command-parse',form).onclick=()=>{
+    try {commandDraft=parseQuickCommand(form.elements.text.value);preview.textContent=previewText(commandDraft);apply.disabled=false;}
+    catch(error){commandDraft=null;apply.disabled=true;preview.textContent=error.message;}
+  };
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    const command=commandDraft;
+    if(!command)return;
+    try {
+      if(command.kind==='reminder'&&command.due<=Date.now())throw new Error('Время из предпросмотра уже прошло. Обновите команду.');
+      if(command.kind==='note')await call('createNote',command.text);
+      else if(command.kind==='focus'){
+        focusState=loadFocus(await call('readData','focus.json'));
+        await storeFocus(startFocus(focusState,Date.now(),command.minutes));
+      } else {
+        state.reminders.push({id:id(),title:command.text,due:command.due,repeat:'none',done:false});
+        await call('save',structuredClone(state));
+      }
+      commandDraft=null;commandText='';form.elements.text.value='';apply.disabled=true;preview.textContent='Готово.';
+    } catch(error){preview.textContent=error.message;}
+  };
+}
+async function captureProfileData() {
+  const current={favorites:structuredClone(state.favorites),reminders:structuredClone(state.reminders)};
+  for(const [key,file,empty] of SNAPSHOT_FILES){
+    const value=await call('readData',file);
+    current[key]=Array.isArray(empty)?(Array.isArray(value)?value:[]):(isPlain(value)?value:{});
+  }
+  return current;
+}
+async function loadProfileData() {
+  await call('profileSync',{phase:'before'});
+  profilesData=loadProfiles(await call('readData','profiles.json'),await captureProfileData());
+}
+const storeProfiles=value=>call('writeData',{name:'profiles.json',value});
+function profilesPage() {
+  if(!profilesData)return empty('Загружаю…');
+  return '<p class="muted">Профиль хранит свои заметки, задачи, избранное, сочетания клавиш, даты, напоминания и тихие часы. Питомец, чат и API остаются общими.</p>'+
+    profilesData.items.map(item=>{
+      const active=item.id===profilesData.active;
+      return '<section class="panel stack profile-card"><div>'+escape(item.name)+(active?' · активен':'')+'</div><input data-profile-name="'+escape(item.id)+'" aria-label="Название профиля" maxlength="60" value="'+escape(item.name)+'">'+
+        '<div class="actions">'+button('Переименовать','data-profile-rename="'+escape(item.id)+'"')+button(active?'Активен':'Переключить','data-profile-switch="'+escape(item.id)+'"'+(active?' disabled':''))+button('Удалить…','data-profile-delete="'+escape(item.id)+'"')+'</div>'+
+        (profileConfirm===item.id?'<div class="actions">'+button('Удалить профиль навсегда','class="primary" data-profile-delete-confirm="'+escape(item.id)+'"')+button('Отмена','data-profile-cancel')+'</div>':'')+'</section>';
+    }).join('')+
+    '<form class="form" id="profile-form"><label>Новый профиль<input name="name" maxlength="60" placeholder="Имя нового профиля"></label><section class="toggles"><label><input type="checkbox" name="copy">Скопировать текущие данные</label></section>'+button('Создать профиль','class="primary" type="submit"')+'</form>';
+}
+async function profileAction(d,b) {
+  if(d.profileRename!==undefined){
+    profilesData=renameProfile(profilesData,d.profileRename,$('[data-profile-name="'+CSS.escape(d.profileRename)+'"]',main).value);
+    await storeProfiles(profilesData);
+  } else if(d.profileSwitch!==undefined)await switchToProfile(d.profileSwitch);
+  else if(d.profileDelete!==undefined){
+    if(d.profileDelete===profilesData.active)throw new Error('Сначала переключитесь в другой профиль.');
+    profileConfirm=d.profileDelete;
+  } else if(d.profileDeleteConfirm!==undefined){
+    profilesData=deleteProfile(profilesData,d.profileDeleteConfirm);
+    await storeProfiles(profilesData);profileConfirm=null;
+  } else if('profileCancel' in d)profileConfirm=null;
+  render();
+}
+async function switchToProfile(target) {
+  await call('profileSync',{phase:'before'});
+  const result=switchProfile(profilesData,target,await captureProfileData());
+  if(!result)return;
+  // The previous profile's data is stored first (still active), so an interrupted switch never loses it.
+  await storeProfiles({...result.value,active:profilesData.active});
+  for(const [key,file,emptyValue] of SNAPSHOT_FILES)await call('writeData',{name:file,value:result.snapshot[key]??structuredClone(emptyValue)});
+  state.favorites=result.snapshot.favorites;
+  state.reminders=result.snapshot.reminders;
+  await call('save',structuredClone(state));
+  await storeProfiles(result.value);
+  profilesData=result.value;
+  dismissed.clear();noticeId=null;profileConfirm=null;
+  await call('profileSync',{phase:'after'});
+  await loadToolData();
+  feedback('Профиль переключён.');
+}
+function bindProfiles() {
+  const form=$('#profile-form',main);
+  if(!form)return;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try {
+      await call('profileSync',{phase:'before'});
+      const made=createProfile(profilesData,form.elements.name.value,form.elements.copy.checked,await captureProfileData());
+      profilesData=made.value;
+      await storeProfiles(profilesData);
+      render();
+    } catch(error){feedback(error.message);}
+  };
 }
 const minute = 60000;
 const repeatOptions = [
@@ -838,6 +945,8 @@ function render() {
   bindModelSettings();
   bindDnd();
   bindFocus();
+  bindCommands();
+  bindProfiles();
   draw($('#active-sprite'),activePet().animations[motion],true);
   for(const feed of main.querySelectorAll('.feed')) feed.scrollTop=feed.scrollHeight;
   showNotice();
@@ -862,6 +971,8 @@ function renderSection() {
   bindModelSettings();
   bindDnd();
   bindFocus();
+  bindCommands();
+  bindProfiles();
   showNotice();
 }
 
@@ -1391,6 +1502,7 @@ document.addEventListener('click',async event=>{
     if(d.snooze){const r=state.reminders.find(x=>x.id===d.snooze);if(r){applyAction(r,d.command??'snooze:10',Date.now());snoozeOpen=false;noticeId=null;dismissed.delete(r.id);save();render();}return;}
     if(d.editFavorite){editFavoriteRow(b.closest('.favorite-row'),state.favorites.find(x=>x.id===d.editFavorite));return;}
     if(d.guideChapter!==undefined){document.getElementById('guide-'+d.guideChapter)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return;}
+    if(Object.keys(d).some(key=>key.startsWith('profile'))){await profileAction(d,b);return;}
     if(d.tool!==undefined){await openTool(d.tool);return;}
     if(d.calMode){calMode=d.calMode;render();return;}
     if('calToday' in d){calDay=new Date();calMode='day';render();return;}
