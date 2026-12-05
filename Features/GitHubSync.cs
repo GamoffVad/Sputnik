@@ -85,7 +85,7 @@ internal sealed record GitHubSettings(string Repo, string Branch, string Folder,
             HttpStatusCode.Unauthorized => "GitHub отклонил токен. Проверьте, что он не истёк.",
             HttpStatusCode.Forbidden => "Нет доступа или превышен лимит запросов GitHub. Проверьте права токена (Contents: Read and write).",
             HttpStatusCode.NotFound => "Репозиторий или ветка не найдены, либо токен не имеет к ним доступа.",
-            HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity => "Файл на GitHub изменился одновременно. Повторите синхронизацию.",
+            HttpStatusCode.Conflict or (HttpStatusCode)422 => "Файл на GitHub изменился одновременно. Повторите синхронизацию.",
             _ => "GitHub вернул ошибку " + code + "."
         };
         response.Dispose();

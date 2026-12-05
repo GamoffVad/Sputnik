@@ -291,7 +291,7 @@ internal sealed partial class DesktopPetWindow : Window
                 pulse.BeginAnimation(ScaleTransform.ScaleYProperty, beat.Clone());
             }
             var clips = Enumerable.Range(0, AnimationCount).Where(i => MotionEnabled(active!.Animations[i])).ToArray();
-            if (clips.Length > 0) SetPlayback("clip", clips[Random.Shared.Next(clips.Length)]);
+            if (clips.Length > 0) SetPlayback("clip", clips[random.Next(clips.Length)]);
         }
         Nudge();
         attention = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };

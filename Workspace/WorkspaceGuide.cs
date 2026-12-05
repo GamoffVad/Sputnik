@@ -96,7 +96,7 @@ internal sealed class GuideScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         page.Children.Add(heading);
         foreach (string paragraph in paragraphs)
         {
-            bool item = paragraph.StartsWith('•');
+            bool item = paragraph.StartsWith("•", StringComparison.Ordinal);
             var text = Text(item ? "•  " + paragraph[1..].TrimStart() : paragraph, size: 13);
             text.TextWrapping = TextWrapping.Wrap;
             text.Margin = new Thickness(item ? 8 : 0, 0, 0, 5);

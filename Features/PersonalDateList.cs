@@ -21,7 +21,7 @@ internal static class PersonalDateList
         for (int index = 0; index < lines.Length; index++)
         {
             string line = lines[index].Trim().TrimStart('﻿');
-            if (line.Length == 0 || line.StartsWith('#') || line.StartsWith("//", StringComparison.Ordinal)) continue;
+            if (line.Length == 0 || line.StartsWith("#", StringComparison.Ordinal) || line.StartsWith("//", StringComparison.Ordinal)) continue;
             if (TryParseLine(line, currentYear, out var entry, out string reason)) entries.Add(entry!);
             else problems.Add(new Problem(index + 1, line, reason));
         }

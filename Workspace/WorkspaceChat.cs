@@ -211,8 +211,8 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         {
             var window = Host.Owner;
             double screenW = SystemParameters.VirtualScreenWidth, screenH = SystemParameters.VirtualScreenHeight;
-            window.Width = Math.Clamp(window.Width + dx, window.MinWidth, Math.Max(window.MinWidth, screenW));
-            window.Height = Math.Clamp(window.Height + dy, window.MinHeight, Math.Max(window.MinHeight, screenH));
+            window.Width = Math.Min(Math.Max(window.Width + dx, window.MinWidth), Math.Max(window.MinWidth, screenW));
+            window.Height = Math.Min(Math.Max(window.Height + dy, window.MinHeight), Math.Max(window.MinHeight, screenH));
         }
         grip.DragDelta += (_, e) => Resize(e.HorizontalChange, e.VerticalChange);
         grip.DragCompleted += (_, _) => SaveSize();
