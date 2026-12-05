@@ -260,8 +260,8 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         {
             var message = messages[index];
             bool user = message.Role == "user";
-            var content = WorkspaceUi.MessageText(message.Content);
-            content.FontSize = 13;
+            var content = WorkspaceUi.MessageText(message.Content, voice: !user);
+            content.FontSize = user ? 13 : 14;
             AutomationProperties.SetName(content, user ? "Ваше сообщение" : "Ответ модели");
             var messageBody = new StackPanel();
             Border bubble;
