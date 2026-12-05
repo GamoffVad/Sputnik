@@ -193,6 +193,7 @@ internal sealed partial class DesktopControls
             "reminders" => (376d, 242d),
             "sharing" => (404d, 324d),
             "guide" => (450d, 520d),
+            "chat" => ChatScreen.SavedSize(new WorkspaceStore(App.DataDirectory)) is { } chat ? (chat.Width, chat.Height) : (360d, 350d),
             _ => (420d, 394d),
         };
         if (section == "sticky" || window is NotificationWindow)

@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using static Sputnik.WorkspaceControls;
@@ -77,22 +78,23 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         if (active is null) { chats.Create(); active = chats.Active()!; }
         displayedChat = active["id"]!.ToString();
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        var history = WorkspaceUi.IconButton("История чатов", "M2 8A6 6 0 1 0 8 2A6.5 6.5 0 0 0 3.5 3.83L2 5.33 M2 2V5.33H5.33 M8 4.67V8L10.67 9.33");
+        static Button Compact(Button button) { button.Width = button.Height = 26; button.Padding = new Thickness(5); return button; }
+        var history = Compact(WorkspaceUi.IconButton("История чатов", "M2 8A6 6 0 1 0 8 2A6.5 6.5 0 0 0 3.5 3.83L2 5.33 M2 2V5.33H5.33 M8 4.67V8L10.67 9.33"));
         history.Click += (_, _) => ShowChatHistory();
         actions.Children.Add(history);
-        var create = WorkspaceUi.IconButton("Новый чат", "M8 2V14 M2 8H14");
-        create.Margin = new Thickness(5, 0, 0, 0);
+        var create = Compact(WorkspaceUi.IconButton("Новый чат", "M8 2V14 M2 8H14"));
+        create.Margin = new Thickness(3, 0, 0, 0);
         create.Click += (_, _) => { chatDrafts.Remove(chats.Create()); ShowChat(); };
         actions.Children.Add(create);
-        var settings = WorkspaceUi.IconButton("Модель и API", "M2 4H14 M2 12H14 M5 1V7 M11 9V15");
-        settings.Margin = new Thickness(5, 0, 0, 0);
+        var settings = Compact(WorkspaceUi.IconButton("Модель и API", "M2 4H14 M2 12H14 M5 1V7 M11 9V15"));
+        settings.Margin = new Thickness(3, 0, 0, 0);
         settings.Click += (_, _) => OpenSection("model");
         actions.Children.Add(settings);
-        var page = Page("Чат", actions, 20);
+        var page = Page("Чат", actions, 17);
         chatTitle = Text(Value(active, "title", "Новый чат"), "Muted", 12);
         chatTitle.TextWrapping = TextWrapping.NoWrap;
         chatTitle.TextTrimming = TextTrimming.CharacterEllipsis;
-        chatTitle.Margin = new Thickness(1, 0, 0, 12);
+        chatTitle.Margin = new Thickness(1, 0, 0, 5);
         DockPanel.SetDock(chatTitle, Dock.Top);
         page.Children.Add(chatTitle);
         var input = Input("Сообщение модели", max: 10000);
@@ -101,10 +103,10 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         input.TextChanged += (_, _) => chatDrafts[draftId] = input.Text;
         input.AcceptsReturn = true;
         input.TextWrapping = TextWrapping.Wrap;
-        input.MinHeight = 38;
+        input.MinHeight = 32;
         input.MaxHeight = 96;
-        input.FontSize = 14;
-        input.Padding = new Thickness(9, 8, 9, 8);
+        input.FontSize = 13;
+        input.Padding = new Thickness(8, 6, 8, 6);
         input.BorderThickness = new Thickness(0);
         input.Background = System.Windows.Media.Brushes.Transparent;
         input.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
@@ -115,7 +117,7 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         status.Unloaded += (_, _) => WorkspaceUi.SetWaiting(status, false);
         var submit = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon);
         submit.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSendButton");
-        submit.Width = submit.Height = 32;
+        submit.Width = submit.Height = 28;
         bool pending = false;
         void UpdateComposer() => submit.IsEnabled = !pending && !sending && !string.IsNullOrWhiteSpace(input.Text);
         chatSendState = UpdateComposer;
@@ -151,8 +153,8 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
             e.Handled = true;
             await Submit();
         };
-        var hint = Text("Написать сообщение…", "Muted", 14);
-        hint.Margin = new Thickness(9, 8, 9, 8);
+        var hint = Text("Написать сообщение…", "Muted", 13);
+        hint.Margin = new Thickness(8, 6, 8, 6);
         hint.IsHitTestVisible = false;
         WorkspaceUi.SoftenPlaceholder(hint);
         hint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -160,13 +162,13 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         var field = new Grid();
         field.Children.Add(input);
         field.Children.Add(hint);
-        var composer = new DockPanel { Margin = new Thickness(5, 5, 5, 5) };
-        submit.Margin = new Thickness(4, 0, 2, 3);
+        var composer = new DockPanel { Margin = new Thickness(3) };
+        submit.Margin = new Thickness(3, 0, 1, 2);
         submit.VerticalAlignment = VerticalAlignment.Bottom;
         DockPanel.SetDock(submit, Dock.Right);
         composer.Children.Add(submit);
         composer.Children.Add(field);
-        var composerFrame = new Border { Child = composer, CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1) };
+        var composerFrame = new Border { Child = composer, CornerRadius = new CornerRadius(15), BorderThickness = new Thickness(1) };
         composerFrame.UseTheme(Border.BackgroundProperty, "Field");
         composerFrame.UseTheme(Border.BorderBrushProperty, "Line");
         input.GotKeyboardFocus += (_, _) => composerFrame.UseTheme(Border.BorderBrushProperty, "Accent");
@@ -175,16 +177,72 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         footer.Children.Add(status);
         footer.Children.Add(composerFrame);
         var keyboardHint = Text("Enter — отправить · Shift+Enter — новая строка", "Muted", 10);
-        keyboardHint.Margin = new Thickness(3, 5, 0, 0);
-        footer.Children.Add(keyboardHint);
+        keyboardHint.Margin = new Thickness(3, 3, 0, 0);
+        keyboardHint.VerticalAlignment = VerticalAlignment.Center;
+        var hintRow = new Grid();
+        hintRow.Children.Add(keyboardHint);
+        hintRow.Children.Add(ResizeGrip());
+        footer.Children.Add(hintRow);
         DockPanel.SetDock(footer, Dock.Bottom);
         page.Children.Add(footer);
         chatHistory = new StackPanel();
         renderedMessages.Clear();
-        chatScroll = new ScrollViewer { Content = chatHistory, Margin = new Thickness(0, 0, 0, 8),
+        chatScroll = new ScrollViewer { Content = chatHistory, Margin = new Thickness(0, 0, 0, 5),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         page.Children.Add(chatScroll);
         RefreshChatHistory(active["messages"]!.AsArray(), false);
+    }
+
+    // Bottom-right grip: drags (or arrow keys) change the window size; the size is remembered between openings.
+    private Thumb ResizeGrip()
+    {
+        var grip = new Thumb
+        {
+            Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+            Cursor = Cursors.SizeNWSE, ToolTip = "Изменить размер", Focusable = true
+        };
+        AutomationProperties.SetName(grip, "Изменить размер чата");
+        var shape = new FrameworkElementFactory(typeof(System.Windows.Shapes.Path));
+        shape.SetValue(System.Windows.Shapes.Path.DataProperty, Geometry.Parse("M3 13L13 3 M8 13L13 8"));
+        shape.SetValue(System.Windows.Shapes.Shape.StrokeThicknessProperty, 1.2);
+        shape.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "ThemeMuted");
+        grip.Template = new ControlTemplate(typeof(Thumb)) { VisualTree = shape };
+        void Resize(double dx, double dy)
+        {
+            var window = Host.Owner;
+            double screenW = SystemParameters.VirtualScreenWidth, screenH = SystemParameters.VirtualScreenHeight;
+            window.Width = Math.Clamp(window.Width + dx, window.MinWidth, Math.Max(window.MinWidth, screenW));
+            window.Height = Math.Clamp(window.Height + dy, window.MinHeight, Math.Max(window.MinHeight, screenH));
+        }
+        grip.DragDelta += (_, e) => Resize(e.HorizontalChange, e.VerticalChange);
+        grip.DragCompleted += (_, _) => SaveSize();
+        grip.KeyDown += (_, e) =>
+        {
+            var delta = e.Key switch { Key.Left => (-10, 0), Key.Right => (10, 0), Key.Up => (0, -10), Key.Down => (0, 10), _ => (0, 0) };
+            if (delta == (0, 0)) return;
+            Resize(delta.Item1, delta.Item2);
+            SaveSize();
+            e.Handled = true;
+        };
+        return grip;
+    }
+
+    internal static Size? SavedSize(WorkspaceStore files)
+    {
+        try
+        {
+            var size = files.LoadWorkspace()["chatSize"] as JsonArray;
+            if (size is { Count: 2 } && size[0]!.GetValue<double>() is var w and >= 200 and <= 5000
+                && size[1]!.GetValue<double>() is var h and >= 150 and <= 5000) return new Size(w, h);
+        }
+        catch (Exception error) when (error is InvalidOperationException or FormatException or IOException) { }
+        return null;
+    }
+
+    private void SaveSize()
+    {
+        double w = Math.Round(Host.Owner.Width), h = Math.Round(Host.Owner.Height);
+        UpdateWorkspace(ws => ws["chatSize"] = new JsonArray(w, h));
     }
 
     internal void RefreshChatHistory(JsonArray history, bool animate = true)
@@ -203,7 +261,7 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
             var message = messages[index];
             bool user = message.Role == "user";
             var content = WorkspaceUi.MessageText(message.Content);
-            content.FontSize = 14;
+            content.FontSize = 13;
             AutomationProperties.SetName(content, user ? "Ваше сообщение" : "Ответ модели");
             var messageBody = new StackPanel();
             Border bubble;
@@ -213,8 +271,8 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
                 messageBody.Children.Add(content);
                 bubble = new Border
                 {
-                    Child = messageBody, Padding = new Thickness(14, 9, 14, 10),
-                    Margin = new Thickness(40, 0, 2, 14), CornerRadius = new CornerRadius(16, 16, 4, 16),
+                    Child = messageBody, Padding = new Thickness(11, 6, 11, 7),
+                    Margin = new Thickness(32, 0, 2, 8), CornerRadius = new CornerRadius(14, 14, 4, 14),
                     HorizontalAlignment = HorizontalAlignment.Right
                 };
                 bubble.UseTheme(Border.BackgroundProperty, "Accent");
@@ -223,8 +281,8 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
             {
                 var avatar = new Border
                 {
-                    Width = 22, Height = 22, CornerRadius = new CornerRadius(11), Margin = new Thickness(0, 0, 8, 0),
-                    Child = new TextBlock { Text = "С", FontSize = 11, FontWeight = FontWeights.Bold,
+                    Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 6, 0),
+                    Child = new TextBlock { Text = "С", FontSize = 10, FontWeight = FontWeights.Bold,
                         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
                 };
                 avatar.UseTheme(Border.BackgroundProperty, "Accent");
@@ -232,15 +290,15 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
                 var author = Text("Спутник", "Muted", 11);
                 author.FontWeight = FontWeights.SemiBold;
                 author.VerticalAlignment = VerticalAlignment.Center;
-                var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
+                var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
                 header.Children.Add(avatar);
                 header.Children.Add(author);
                 messageBody.Children.Add(header);
                 messageBody.Children.Add(content);
                 bubble = new Border
                 {
-                    Child = messageBody, Padding = new Thickness(13, 10, 13, 12),
-                    Margin = new Thickness(2, 0, 24, 14), CornerRadius = new CornerRadius(4, 16, 16, 16),
+                    Child = messageBody, Padding = new Thickness(11, 7, 11, 8),
+                    Margin = new Thickness(2, 0, 16, 8), CornerRadius = new CornerRadius(4, 14, 14, 14),
                     HorizontalAlignment = HorizontalAlignment.Stretch, BorderThickness = new Thickness(1)
                 };
                 bubble.UseTheme(Border.BackgroundProperty, "Field");
