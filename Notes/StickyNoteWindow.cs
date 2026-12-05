@@ -50,7 +50,7 @@ internal sealed partial class StickyNoteWindow : Window
 
     public StickyNoteWindow(StickyNoteContent.BlockData[] content, Action create, Action<StickyNoteContent.BlockData[]> save, Action delete,
         string? color, Action<string?> saveColor, bool pinned, Action<bool> savePin, Func<NoteSharing.Channel[]> channels, Action sharingSettings, Action? remind = null,
-        bool ruled = true, Action<bool>? saveRuled = null, Action? arrange = null, double fontSize = 13, Action<double>? saveFontSize = null, IEnumerable<Window>? peers = null)
+        bool ruled = true, Action<bool>? saveRuled = null, Action? arrange = null, double fontSize = 13, Action<double>? saveFontSize = null, IEnumerable<Window>? peers = null, DateTime? created = null)
     {
         this.save = save;
         Title = "Заметка Спутника";
@@ -89,6 +89,20 @@ internal sealed partial class StickyNoteWindow : Window
         DockPanel.SetDock(headerFrame, Dock.Top);
         layout.Children.Add(headerFrame);
         header.MouseLeftButtonDown += (_, e) => { if (!e.Handled) DragMove(); };
+        TextBlock? creationStamp = null;
+        if (created is { } made)
+        {
+            // Creation time, small and muted, in the free middle of the header (which also drags the note).
+            var culture = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
+            string text = made.Year == DateTime.Now.Year ? made.ToString("d MMM, HH:mm", culture) : made.ToString("d MMM yyyy, HH:mm", culture);
+            var stamp = new TextBlock { Text = text.Replace(".", ""), FontSize = 10, VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = "Создана " + made.ToString("d MMMM yyyy, HH:mm", culture) };
+            stamp.UseTheme(TextBlock.ForegroundProperty, "Muted");
+            AutomationProperties.SetName(stamp, "Создана " + text);
+            stamp.FontSize = 9.5;
+            stamp.Margin = new Thickness(0, -1, 8, 0);
+            creationStamp = stamp;
+        }
         var add = Button(Glyph("M8 3V13 M3 8H13", "Ink"), "Новая заметка", create, 26, header: true);
         add.Margin = new Thickness(0, 0, 6, 0);
         header.Children.Add(add);
@@ -134,8 +148,16 @@ internal sealed partial class StickyNoteWindow : Window
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis,
             TextWrapping = TextWrapping.NoWrap, Margin = new Thickness(0, 0, 8, 0), ToolTip = "Перетащите для выравнивания. Alt — свободное перемещение" };
         heading.UseTheme(TextBlock.ForegroundProperty, "Ink");
-        Grid.SetColumn(heading, 1);
-        header.Children.Add(heading);
+        heading.VerticalAlignment = VerticalAlignment.Bottom;
+        var titleBlock = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        titleBlock.Children.Add(heading);
+        if (creationStamp is not null)
+        {
+            heading.Margin = new Thickness(0, 0, 8, 0);
+            titleBlock.Children.Add(creationStamp);
+        }
+        Grid.SetColumn(titleBlock, 1);
+        header.Children.Add(titleBlock);
 
         var menuPanel = new StackPanel();
         var menuFrame = new Border { Child = menuPanel, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(3) };

@@ -15,6 +15,13 @@ partial class Check
         type.GetMethod("Create", Flags)!.Invoke(notes, null);
         var note = Application.Current.Windows.Cast<Window>().Last(w => w.GetType().Name == "StickyNoteWindow");
         Layout(note);
+        {
+            var shot = new System.Windows.Media.Imaging.RenderTargetBitmap((int)note.ActualWidth, (int)note.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            shot.Render(note);
+            var enc = new System.Windows.Media.Imaging.PngBitmapEncoder(); enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(shot));
+            System.IO.Directory.CreateDirectory("artifacts/workspace-check");
+            using var f = System.IO.File.Create("artifacts/workspace-check/note-header.png"); enc.Save(f);
+        }
         try
         {
             var editor = Find<RichTextBox>(note).Single();

@@ -9,7 +9,7 @@ namespace Sputnik;
 internal sealed class StickyNotes(string directory, Action<Window> position, Action settings)
 {
     internal sealed record Note(string Id, StickyNoteContent.BlockData[] Content, double? Left = null, double? Top = null,
-        string? Color = null, double? Width = null, double? Height = null, bool Pinned = false, bool Ruled = true, double? FontSize = null);
+        string? Color = null, double? Width = null, double? Height = null, bool Pinned = false, bool Ruled = true, double? FontSize = null, long? Created = null);
     private readonly string path = Path.Combine(directory, "notes.json");
     private readonly List<Note> notes = Load(directory);
     private readonly Dictionary<string, StickyNoteWindow> windows = [];
@@ -39,7 +39,8 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
     internal void RequestDelete(string id) { OpenById(id); windows[id].RequestDeletion(); }
     internal string CreateText(string text)
     {
-        var note = new Note(Guid.NewGuid().ToString("N"), text.Split('\n').Select(line => new StickyNoteContent.BlockData("text", [new("run", line)])).ToArray());
+        var note = new Note(Guid.NewGuid().ToString("N"), text.Split('\n').Select(line => new StickyNoteContent.BlockData("text", [new("run", line)])).ToArray(),
+            Created: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         notes.Add(note); Save(); Open(note); return note.Id;
     }
 
@@ -106,7 +107,7 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         string preferences = Path.Combine(directory, "workspace.json");
         bool autoColor = File.Exists(preferences) &&
             JsonNode.Parse(File.ReadAllText(preferences))?["noteColorMode"]?.ToString() == "auto";
-        var note = new Note(Guid.NewGuid().ToString("N"), [],
+        var note = new Note(Guid.NewGuid().ToString("N"), [], Created: DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Color: autoColor ? StickyNoteWindow.NextColor(notes.LastOrDefault()?.Color) : null);
         notes.Add(note);
         Save();
@@ -153,7 +154,7 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
             if (index < 0) return;
             notes[index] = notes[index] with { FontSize = size };
             Save();
-        }, windows.Values);
+        }, windows.Values, note.Created is { } made ? DateTimeOffset.FromUnixTimeMilliseconds(made).LocalDateTime : null);
         var area = SystemParameters.WorkArea;
         var desktop = new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
             SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight);
