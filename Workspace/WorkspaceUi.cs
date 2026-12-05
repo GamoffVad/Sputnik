@@ -48,7 +48,7 @@ internal static class WorkspaceUi
     }
 
     // Hints inside empty fields: indented from the left edge and quieter than the muted label colour.
-    internal static void SoftenPlaceholder(FrameworkElement hint, double extraLeft = 6)
+    internal static void SoftenPlaceholder(FrameworkElement hint, double extraLeft = 2)
     {
         hint.Margin = new Thickness(hint.Margin.Left + extraLeft, hint.Margin.Top, hint.Margin.Right, hint.Margin.Bottom);
         hint.Opacity = .55;

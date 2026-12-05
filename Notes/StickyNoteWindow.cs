@@ -25,8 +25,6 @@ internal sealed partial class StickyNoteWindow : Window
     private readonly TextBlock placeholder;
     // The editor draws its first character this far right of its Padding.Left; the hint must start at the same x.
     private const double PlaceholderInset = 5;
-    // Extra indent for the hint only (the typed text keeps PlaceholderInset), so it reads as a quiet suggestion.
-    private const double PlaceholderIndent = 6;
     private double noteFontSize = 13;
     private NoteTextGrid? textGrid;
     private readonly DispatcherTimer autosave = new() { Interval = TimeSpan.FromMilliseconds(280) };
@@ -367,7 +365,7 @@ internal sealed partial class StickyNoteWindow : Window
         body.Children.Add(paper);
         body.Children.Add(editor);
         placeholder = new TextBlock { Text = "Напишите заметку…", FontSize = 13,
-            Margin = new Thickness(editor.Padding.Left + PlaceholderInset + PlaceholderIndent, 12, 0, 0), IsHitTestVisible = false, Opacity = 0.26 };
+            Margin = new Thickness(editor.Padding.Left + PlaceholderInset, 12, 0, 0), IsHitTestVisible = false, Opacity = 0.26 };
         placeholder.UseTheme(TextBlock.ForegroundProperty, "Muted");
         body.Children.Add(placeholder);
         var sheet = new DockPanel();
@@ -469,7 +467,7 @@ internal sealed partial class StickyNoteWindow : Window
             editor.Document.FontSize = size;
             ScaleBlocks();
             placeholder.FontSize = size;
-            placeholder.Margin = new Thickness(editor.Padding.Left + PlaceholderInset + PlaceholderIndent,
+            placeholder.Margin = new Thickness(editor.Padding.Left + PlaceholderInset,
                 editor.Padding.Top + NoteTextGrid.Baseline - size * editor.FontFamily.Baseline, 0, 0);
             sizeLabel.Text = size.ToString("0");
             SetRuling(ruled);
