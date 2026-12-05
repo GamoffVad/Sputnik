@@ -256,8 +256,8 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         Field(page, "Название", WithPlaceholder(title, "Как назвать в избранном", out _));
         var targetInput = WithPlaceholder(target, "example.com", out var targetHint);
         var browse = WorkspaceUi.IconButton("Выбрать файл или ярлык", "M1 4V14H15V4H7L5 2H1Z");
-        browse.Height = 34;
-        browse.Width = 34;
+        browse.Height = 30;
+        browse.Width = 30;
         browse.Margin = new Thickness(6, 0, 0, 0);
         browse.Click += (_, _) =>
         {
@@ -421,7 +421,7 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
             }, true);
             OpenSection("favorites");
         }, true);
-        save.Height = 34;
+        save.Height = 30;
         save.IsDefault = true;
         AutomationProperties.SetName(save, "Сохранить");
         var actions = new Grid();
@@ -433,7 +433,7 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
             UpdateWorkspace(state => { var items = Items(state, "favorites"); items.Remove(items.FirstOrDefault(item => Value(item, "id") == id)); }, true);
             OpenSection("favorites");
         });
-        secondary.Height = 34;
+        secondary.Height = 30;
         secondary.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(secondary, 1);
         actions.Children.Add(secondary);

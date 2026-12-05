@@ -119,12 +119,12 @@ internal sealed class NotificationWindow : Window
         var actions = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         actions.ColumnDefinitions.Add(new ColumnDefinition());
         actions.ColumnDefinitions.Add(new ColumnDefinition());
-        var done = new Button { Content = "Готово", Height = 30, Margin = new Thickness(0, 0, 5, 0) };
+        var done = new Button { Content = "Готово", Height = 28, Margin = new Thickness(0, 0, 5, 0) };
         done.SetResourceReference(StyleProperty, "SputnikPrimaryButton");
         AutomationProperties.SetName(done, "Готово");
         done.Click += (_, _) => Run(() => act("done"), true);
         actions.Children.Add(done);
-        var later = new Button { Content = "Отложить  ▾", Height = 30, Margin = new Thickness(5, 0, 0, 0) };
+        var later = new Button { Content = "Отложить  ▾", Height = 28, Margin = new Thickness(5, 0, 0, 0) };
         AutomationProperties.SetName(later, "Отложить");
         var menu = new ContextMenu { PlacementTarget = later, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
         menu.SetResourceReference(StyleProperty, "SputnikContextMenu");

@@ -92,7 +92,7 @@ internal sealed class QuickChatWindow : Window
         var row = new DockPanel { Tag = "compose", Margin = new Thickness(8, 2, 3, 2) };
         var submit = submitButton = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon);
         submit.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSendButton");
-        submit.Width = submit.Height = 32;
+        submit.Width = submit.Height = 28;
         submit.IsEnabled = !string.IsNullOrWhiteSpace(input.Text);
         submit.Click += async (_, _) => await Submit();
         DockPanel.SetDock(submit, Dock.Right);

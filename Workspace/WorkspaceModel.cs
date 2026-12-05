@@ -129,7 +129,7 @@ internal sealed class ModelScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         key.PasswordChanged += (_, _) => { if (copying) return; copying = true; keyText.Text = key.Password; copying = false; };
         keyText.TextChanged += (_, _) => { if (copying) return; copying = true; key.Password = keyText.Text; copying = false; UpdateKeyHint(); };
         var eye = WorkspaceUi.IconButton("Показать ключ", EyeIcon);
-        eye.Width = eye.Height = 28;
+        eye.Width = eye.Height = 26;
         eye.Padding = new Thickness(3);
         eye.Background = System.Windows.Media.Brushes.Transparent;
         eye.BorderThickness = new Thickness(0);
@@ -153,7 +153,7 @@ internal sealed class ModelScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         };
         // Trash button: erases the stored key from this computer (after confirmation) and rebuilds the page.
         var erase = WorkspaceUi.IconButton("Удалить сохранённый ключ", "M3 4H13 M6 4V2H10V4 M4 4L5 14H11L12 4 M7 7V11 M9 7V11");
-        erase.Width = erase.Height = 28;
+        erase.Width = erase.Height = 26;
         erase.Padding = new Thickness(3);
         erase.Background = System.Windows.Media.Brushes.Transparent;
         erase.BorderThickness = new Thickness(0);

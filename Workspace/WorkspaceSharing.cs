@@ -111,14 +111,14 @@ internal sealed class SharingScreen(IWorkspaceHost host) : WorkspaceScreen(host)
             try { SaveChannel(false); }
             catch (Exception error) { status.Text = error.Message; }
         }, true);
-        save.Height = 34;
+        save.Height = 30;
         save.IsDefault = true;
         var buttons = new Grid();
         buttons.ColumnDefinitions.Add(new ColumnDefinition());
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         buttons.Children.Add(save);
         var secondary = existing is null ? Button("Отмена", () => OpenSection("sharing")) : Button("Удалить", () => SaveChannel(true));
-        secondary.Height = 34;
+        secondary.Height = 30;
         secondary.Margin = new Thickness(8, 0, 0, 0);
         Grid.SetColumn(secondary, 1);
         buttons.Children.Add(secondary);

@@ -19,12 +19,12 @@ internal static class WorkspaceUi
     {
         var icon = new Path
         {
-            Data = Geometry.Parse(geometry), Width = 16, Height = 16, Stretch = Stretch.Uniform,
-            StrokeThickness = 1.7, StrokeStartLineCap = PenLineCap.Round,
+            Data = Geometry.Parse(geometry), Width = 14, Height = 14, Stretch = Stretch.Uniform,
+            StrokeThickness = 1.6, StrokeStartLineCap = PenLineCap.Round,
             StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
             RenderTransformOrigin = new Point(.5, .5), RenderTransform = new ScaleTransform()
         };
-        var button = new Button { Content = icon, Width = 32, Height = 32, Padding = new Thickness(6), ToolTip = label };
+        var button = new Button { Content = icon, Width = 28, Height = 28, Padding = new Thickness(4), ToolTip = label };
         if (primary) button.SetResourceReference(FrameworkElement.StyleProperty, "SputnikPrimaryButton");
         icon.SetBinding(Shape.StrokeProperty, new Binding(nameof(Control.Foreground)) { Source = button });
         AutomationProperties.SetName(button, label);

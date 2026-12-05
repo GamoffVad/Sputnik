@@ -112,7 +112,7 @@ internal sealed class MotionsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
     private Button MotionButton(string label, string geometry, Action action, bool primary = false)
     {
         var button = Button(label, action, primary);
-        button.Width = button.Height = 32;
+        button.Width = button.Height = 28;
         button.Padding = new Thickness(0);
         button.ToolTip = label;
         AutomationProperties.SetName(button, label);

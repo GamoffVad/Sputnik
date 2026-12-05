@@ -78,7 +78,7 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         if (active is null) { chats.Create(); active = chats.Active()!; }
         displayedChat = active["id"]!.ToString();
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
-        static Button Compact(Button button) { button.Width = button.Height = 28; button.Padding = new Thickness(3); return button; }
+        static Button Compact(Button button) { button.Width = button.Height = 26; button.Padding = new Thickness(3); return button; }
         var history = Compact(WorkspaceUi.IconButton("История чатов", "M2 8A6 6 0 1 0 8 2A6.5 6.5 0 0 0 3.5 3.83L2 5.33 M2 2V5.33H5.33 M8 4.67V8L10.67 9.33"));
         history.Click += (_, _) => ShowChatHistory();
         actions.Children.Add(history);
@@ -117,7 +117,7 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         status.Unloaded += (_, _) => WorkspaceUi.SetWaiting(status, false);
         var submit = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon);
         submit.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSendButton");
-        submit.Width = submit.Height = 28;
+        submit.Width = submit.Height = 26;
         bool pending = false;
         void UpdateComposer() => submit.IsEnabled = !pending && !sending && !string.IsNullOrWhiteSpace(input.Text);
         chatSendState = UpdateComposer;

@@ -19,8 +19,8 @@
     <Setter Property="Background" Value="{DynamicResource ThemeRaised}"/>
     <Setter Property="BorderBrush" Value="Transparent"/>
     <Setter Property="BorderThickness" Value="1"/>
-    <Setter Property="Padding" Value="8,2"/>
-    <Setter Property="MinHeight" Value="25"/>
+    <Setter Property="Padding" Value="7,1"/>
+    <Setter Property="MinHeight" Value="24"/>
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
