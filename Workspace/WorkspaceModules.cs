@@ -392,8 +392,27 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         });
         page.Children.Add(Actions(Button("Сохранить", () => { Save(); status.Text = "Настройки сохранены."; }, true), test));
 
-        Heading("Как это работает");
-        page.Children.Add(Text("• Изменения проверяются раз в минуту.\n• При одновременном редактировании сохраняется копия с пометкой «конфликт».\n• Удаления запоминаются для компьютеров, которые были выключены.\n• Перед каждым применением чужих изменений делается резервная копия.\n• Токен и пароль хранятся зашифрованно и доступны только вашей учётной записи Windows.", "Muted", 12));
+        var helpTip = new TextBlock
+        {
+            Text = "• Изменения проверяются раз в минуту.\n• При одновременном редактировании сохраняется копия с пометкой «конфликт».\n• Удаления запоминаются для компьютеров, которые были выключены.\n• Перед каждым применением чужих изменений делается резервная копия.\n• Токен, пароль и ключ хранятся зашифрованно и доступны только вашей учётной записи Windows.",
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 320, FontSize = 12
+        };
+        var help = new Button
+        {
+            Content = "?", Width = 24, Height = 24, Padding = new Thickness(0), FontWeight = FontWeights.SemiBold,
+            ToolTip = new ToolTip { Content = helpTip }, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
+        };
+        System.Windows.Controls.ToolTipService.SetInitialShowDelay(help, 100);
+        System.Windows.Controls.ToolTipService.SetShowDuration(help, 60000);
+        AutomationProperties.SetName(help, "Как это работает");
+        AutomationProperties.SetHelpText(help, helpTip.Text);
+        var helpRow = new StackPanel { Orientation = Orientation.Horizontal };
+        helpRow.Children.Add(help);
+        var helpLabel = Text("Как это работает", "Muted", 12);
+        helpLabel.Margin = new Thickness(8, 12, 0, 0);
+        helpLabel.VerticalAlignment = VerticalAlignment.Center;
+        helpRow.Children.Add(helpLabel);
+        page.Children.Add(helpRow);
         page.Children.Add(Button("Открыть резервные копии", () =>
         {
             string path = System.IO.Path.Combine(DataDirectory, "sync-backups");
