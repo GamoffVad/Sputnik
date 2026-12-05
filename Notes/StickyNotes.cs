@@ -11,7 +11,7 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
     internal sealed record Note(string Id, StickyNoteContent.BlockData[] Content, double? Left = null, double? Top = null,
         string? Color = null, double? Width = null, double? Height = null, bool Pinned = false, bool Ruled = true, double? FontSize = null, long? Created = null);
     private readonly string path = Path.Combine(directory, "notes.json");
-    private readonly List<Note> notes = Load(directory);
+    private readonly List<Note> notes = StampMissingCreation(Load(directory), Path.Combine(directory, "notes.json"));
     private readonly Dictionary<string, StickyNoteWindow> windows = [];
     private readonly Dictionary<string, Action> placements = [];
     private readonly NoteSharing sharing = new(directory);
@@ -256,6 +256,23 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         File.WriteAllText(temporary, JsonSerializer.Serialize(notes));
         Compatibility.ReplaceFile(temporary, path);
         if (sync) { DataTransfer.SyncFor(path); Changed?.Invoke(); }
+    }
+
+    // Notes made before creation times were recorded get the time of the first launch that knows about the field.
+    private static List<Note> StampMissingCreation(List<Note> loaded, string file)
+    {
+        if (loaded.All(note => note.Created is not null)) return loaded;
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        for (int index = 0; index < loaded.Count; index++)
+            if (loaded[index].Created is null) loaded[index] = loaded[index] with { Created = now };
+        try
+        {
+            string temporary = file + ".tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(loaded));
+            Compatibility.ReplaceFile(temporary, file);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return loaded;
     }
 
     internal static List<Note> Load(string directory)
