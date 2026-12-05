@@ -705,7 +705,7 @@ async function loadSyncData() {
 function syncPage() {
   if(!syncData)return empty('Загружаю…');
   const config=syncDraft??syncData.config, github=config.mode==='github';
-  let html='<p class="muted">Даты, задачи, напоминания и избранное совпадают на всех компьютерах, где включена синхронизация: через общую папку (iCloud Drive, Dropbox, сетевой диск) или приватный репозиторий GitHub. Липкие заметки macOS пока не синхронизируются, заметки Windows сохраняются в общих данных без изменений. Подключение «Мой сервер» (SFTP) в macOS недоступно.</p>'+
+  let html='<p class="muted">Заметки, даты, задачи, напоминания и избранное совпадают на всех компьютерах, где включена синхронизация: через общую папку (iCloud Drive, Dropbox, сетевой диск) или приватный репозиторий GitHub. Заметки тоже синхронизируются: таблицы, списки и картинки из заметок Windows на Mac сохраняются, но редактируются как обычный текст. Подключение «Мой сервер» (SFTP) в macOS недоступно.</p>'+
     '<form class="form" id="sync-form"><section class="toggles"><label><input type="checkbox" name="enabled"'+(config.enabled===true?' checked':'')+'>Синхронизация включена</label></section>'+
     '<label>Способ<select name="mode"><option value="folder"'+(github?'':' selected')+'>Общая папка</option><option value="github"'+(github?' selected':'')+'>GitHub</option></select></label>';
   if(github){
@@ -1189,14 +1189,15 @@ function settingsStrip(section) {
 // Import and export of settings, reminders and dates (portable files of the Windows app), see components/data-files.js.
 let dataStatus='';
 function dataFilesSection() {
-  return '<section class="panel stack"><h2>Импорт и экспорт</h2><p class="muted">Файлы JSON того же формата, что в приложении для Windows. Импорт добавляет записи и обновляет совпадающие по ID, перед ним сохраняется резервная копия. Настройки переносятся без API-ключа, сочетания клавиш и автозапуск не переносятся. Заметки macOS в этом формате пока не передаются.</p>'+
+  return '<section class="panel stack"><h2>Импорт и экспорт</h2><p class="muted">Файлы JSON того же формата, что в приложении для Windows. Импорт добавляет записи и обновляет совпадающие по ID, перед ним сохраняется резервная копия. Настройки переносятся без API-ключа, сочетания клавиш и автозапуск не переносятся. Таблицы, списки и картинки из заметок Windows на Mac сохраняются, но редактируются как обычный текст.</p>'+
     TRANSFER_KINDS.map(([kind,title])=>'<div class="between"><span>'+escape(title)+'</span><div class="actions">'+button('Экспорт','data-data-action="export" data-transfer-kind="'+kind+'" aria-label="Экспорт: '+escape(title)+'"')+
       button('Импорт','data-data-action="import" data-transfer-kind="'+kind+'" aria-label="Импорт: '+escape(title)+'"')+'</div></div>').join('')+
     '<p class="muted" id="data-status" role="status">'+escape(dataStatus)+'</p></section>';
 }
 async function exportData(kind) {
   let data;
-  if(kind==='settings'){const [model,channels]=await Promise.all([call('getModel'),call('shareChannels')]);data=settingsData(state,model,channels);}
+  if(kind==='notes')data=await call('notesExport');
+  else if(kind==='settings'){const [model,channels]=await Promise.all([call('getModel'),call('shareChannels')]);data=settingsData(state,model,channels);}
   else if(kind==='reminders')data=structuredClone(state.reminders);
   else {const list=await call('readData','dates.json');data=Array.isArray(list)?list:[];}
   const saved=await call('dataSave',{name:transferFileName(kind),text:JSON.stringify(createPackage(kind,data),null,2)});
@@ -1206,6 +1207,11 @@ async function importData(kind) {
   const text=await call('dataOpen');
   if(text===null||text===undefined)return '';
   const pack=readPackage(kind,text);
+  if(kind==='notes'){
+    await call('dataBackup',{value:{notes:await call('notesExport')}});
+    await call('notesApply',{notes:pack.data,replace:false});
+    return 'Импортировано записей: '+pack.data.length+'.';
+  }
   if(kind==='reminders'){
     await call('dataBackup',{value:{reminders:state.reminders}});
     const merged=mergeById(state.reminders,pack.data),before=state.reminders;

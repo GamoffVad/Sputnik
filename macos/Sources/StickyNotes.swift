@@ -2,7 +2,7 @@ import AppKit
 import ImageIO
 import UniformTypeIdentifiers
 
-private struct StickyRecord: Codable, Sendable {
+struct StickyRecord: Codable, Sendable {
     var id = UUID()
     var content: Data?
     var frame: CGRect?
@@ -10,6 +10,10 @@ private struct StickyRecord: Codable, Sendable {
     var pinned = false
     /// Creation time in Unix milliseconds, the same unit the Windows app records.
     var created: Int64?
+    /// Windows note this one was synchronized with: its Id, the original JSON and the rich text it was converted to (see NoteConvert).
+    var syncId: String?
+    var foreign: String?
+    var foreignContent: Data?
 }
 
 struct StickyShareChannel: Decodable, Equatable {
@@ -223,6 +227,43 @@ final class MacStickyNotes {
             }
             if let completion { DispatchQueue.main.async { completion() } }
         }
+    }
+
+    // MARK: Windows-format notes (synchronization, import and export)
+
+    func windowsNotes() -> [[String: Any]] {
+        records = records.map { cards[$0.id]?.snapshot() ?? $0 }
+        return records.map { NoteConvert.export($0) }
+    }
+
+    /// `replace` makes the given notes the whole set (synchronization); otherwise they are added or update existing ones (import).
+    func applyWindowsNotes(_ notes: [[String: Any]], replace: Bool, palette: SputnikPalette) {
+        let wasVisible = isVisible
+        let current = records.map { cards[$0.id]?.snapshot() ?? $0 }
+        var byKey: [String: StickyRecord] = [:]
+        for record in current { byKey[NoteConvert.key(record)] = record }
+        var updated: [String: StickyRecord] = [:]
+        var order: [String] = []
+        for note in notes {
+            guard let id = note["Id"] as? String, let record = NoteConvert.apply(note, to: byKey[id]) else { continue }
+            if updated[id] == nil { order.append(id) }
+            updated[id] = record
+        }
+        var next: [StickyRecord] = []
+        for record in current {
+            if let changed = updated[NoteConvert.key(record)] { next.append(changed) } else if !replace { next.append(record) }
+        }
+        let known = Set(current.map { NoteConvert.key($0) })
+        for id in order where !known.contains(id) {
+            if let record = updated[id] { next.append(record) }
+        }
+        pendingSave?.cancel()
+        pendingSave = nil
+        cards.values.forEach { $0.window.orderOut(nil) }
+        cards.removeAll()
+        records = next
+        flush()
+        if wasVisible { show(palette: palette) }
     }
 
     private func saveSoon() {

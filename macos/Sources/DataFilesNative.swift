@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// File dialogs and backups for "Импорт и экспорт". The web page builds and validates the packages; this side only moves bytes.
 @MainActor
 enum DataFilesNative {
-    private static let maxBytes = 8_000_000
+    private static let maxBytes = 64_000_000
 
     static func execute(_ action: String, _ values: [String: Any], store: MacStore) throws -> Any? {
         switch action {

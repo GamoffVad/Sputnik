@@ -1,20 +1,22 @@
 // Import and export of reminders, dates and settings in the portable files of the Windows app (Features/DataTransfer.cs):
-// {format:"sputnik.<kind>", version:1, exportedAt, data}. Notes are not offered on macOS because sticky notes use another format.
+// {format:"sputnik.<kind>", version:1, exportedAt, data}. Notes are converted to the Windows format by the native app.
 // Hotkeys and autostart are not transferred (they differ per system); the API key never travels with the settings.
 import {validateDates} from './personal-dates.js';
+import {validateNotes} from './sync-engine.js';
 
 const fail=message=>{throw new Error(message);};
 const plain=value=>value&&typeof value==='object'&&!Array.isArray(value);
-export const KINDS=[['settings','Настройки'],['reminders','Напоминания'],['dates','Памятные даты']];
+export const KINDS=[['notes','Заметки'],['settings','Настройки'],['reminders','Напоминания'],['dates','Памятные даты']];
 export const SETTINGS_KEYS=['active','disabledMotions','themed','appearanceMode','customTheme','font','petScale','sphereScale','sphereSpread','sphereOffset',
   'petSmoothing','petTopmost','windowGlass','windowTransparency','noteColorMode','animationSpeed'];
 export const fileName=kind=>kind+'.sputnik-'+kind+'.json';
-export const MAX_BYTES=8_000_000;
+export const MAX_BYTES=8_000_000,MAX_NOTES_BYTES=64_000_000;
 
 export const createPackage=(kind,data,now=new Date())=>({format:'sputnik.'+kind,version:1,exportedAt:now.toISOString(),data});
 
 const number=(value,minimum,maximum,message)=>{if(typeof value!=='number'||!Number.isFinite(value)||value<minimum||value>maximum)fail(message);};
 export function validate(kind,data,year=new Date().getFullYear()){
+  if(kind==='notes'){if(!Array.isArray(data))fail('В файле может быть не более 1000 заметок.');if(new Set(data.map(note=>note?.Id)).size!==data.length)fail('В файле повторяются ID заметок.');validateNotes(data);return;}
   if(kind==='dates'){if(!Array.isArray(data))fail('Проверьте структуру памятных дат.');validateDates(data,year);return;}
   if(kind==='reminders'){
     if(!Array.isArray(data)||data.length>10000)fail('В файле может быть не более 10000 напоминаний.');
@@ -64,7 +66,7 @@ export function validate(kind,data,year=new Date().getFullYear()){
   fail('Неизвестный формат данных.');
 }
 export function readPackage(kind,text,year=new Date().getFullYear()){
-  if(!KINDS.some(([key])=>key===kind)||typeof text!=='string'||text.length>MAX_BYTES)fail('Файл слишком велик или имеет неподдерживаемый формат.');
+  if(!KINDS.some(([key])=>key===kind)||typeof text!=='string'||text.length>(kind==='notes'?MAX_NOTES_BYTES:MAX_BYTES))fail('Файл слишком велик или имеет неподдерживаемый формат.');
   let value;
   try{value=JSON.parse(text);}catch{fail('Файл повреждён или содержит недопустимые данные.');}
   if(!plain(value)||value.format!=='sputnik.'+kind||value.version!==1||value.data===undefined||value.data===null)fail('Выберите файл нужного типа в формате Спутника, версии 1.');
@@ -72,10 +74,10 @@ export function readPackage(kind,text,year=new Date().getFullYear()){
   return value;
 }
 // Records with the same ID are replaced, new ones are added (what Import does in the Windows app).
-export function mergeById(existing,incoming){
+export function mergeById(existing,incoming,key='id'){
   const items=existing.map(item=>({...item}));
   for(const item of incoming){
-    const index=items.findIndex(prior=>prior.id===item.id);
+    const index=items.findIndex(prior=>prior[key]===item[key]);
     if(index<0)items.push(structuredClone(item));else items[index]=structuredClone(item);
   }
   return {items,count:incoming.length};

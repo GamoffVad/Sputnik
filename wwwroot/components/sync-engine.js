@@ -1,7 +1,8 @@
 // Sync engine, mirrors Features/FolderSync.cs ("sputnik.sync.v1"): every device owns one snapshot of records, each record carries a
 // vector clock, so offline deletions are kept and simultaneous edits become conflict copies. Canonical JSON and its SHA-256 are
 // byte-for-byte what .NET produces, so Windows and macOS pick the same winner of a conflict.
-// macOS sticky notes are not in the Windows notes format, so "notes:*" records are only carried through: never read, changed or applied here.
+// Notes travel in the Windows format (converted by the native app). Without `syncNotes` (no native converter) "notes:*" records are only
+// carried through: never read, changed or applied here.
 import {validateDates} from './personal-dates.js';
 import {validateTasks} from './modules.js';
 
@@ -65,9 +66,10 @@ export function sha256(text){
 export const hash=value=>sha256(canonical(value));
 
 // Records of this device: {"kind:id": value}. Notes are never collected (see the header).
-export function collect({favorites=[],reminders=[],dates=[],tasks=[]},year=new Date().getFullYear()){
+export function collect({favorites=[],reminders=[],dates=[],tasks=[],notes=[]},year=new Date().getFullYear()){
   const records={};
   const add=(kind,items)=>{for(const item of items)records[kind+':'+(plain(item)?item.id:'')]=item;};
+  for(const note of notes)records['notes:'+(plain(note)?note.Id:'')]=note;
   add('dates',dates);add('reminders',reminders);add('favorites',favorites);add('tasks',tasks);
   validateValues(records,year);
   return records;
@@ -86,9 +88,48 @@ export function validateValues(values,year=new Date().getFullYear()){
   }
   validateDates(byKind.dates,year);
   validateTasks(byKind.tasks);
+  validateNotes(byKind.notes);
   for(const item of byKind.reminders)if(typeof item.title!=='string'||!Number.isFinite(item.due))fail('Повреждено напоминание в данных синхронизации.');
   for(const item of byKind.favorites)
     if(typeof item.target!=='string'||item.target.length<1||item.target.length>8000||!['site','app'].includes(item.kind))fail('Повреждено избранное в данных синхронизации.');
+}
+// Mirrors DataTransfer.Validate("notes").
+export function validateNotes(notes){
+  if(notes.length>1000)fail('В файле может быть не более 1000 заметок.');
+  const png=text=>{
+    if(typeof text!=='string'||text.length>11_000_000)fail('Изображение в заметке слишком большое.');
+    let bytes;try{bytes=atob(text.slice(0,48));}catch{fail('Изображение должно быть в формате PNG.');}
+    const sig=[137,80,78,71,13,10,26,10];
+    if(bytes.length<24||sig.some((value,index)=>bytes.charCodeAt(index)!==value))fail('Изображение должно быть в формате PNG.');
+    const at=offset=>(bytes.charCodeAt(offset)*16777216)+(bytes.charCodeAt(offset+1)<<16)+(bytes.charCodeAt(offset+2)<<8)+bytes.charCodeAt(offset+3);
+    const width=at(16),height=at(20);
+    if(!(width>0&&width<=4096&&height>0&&height<=4096))fail('Изображение в заметке слишком большое.');
+  };
+  for(const note of notes){
+    if(!plain(note)||typeof note.Id!=='string'||note.Id.length<1||note.Id.length>120||!Array.isArray(note.Content))fail('Проверьте структуру заметок.');
+    for(const key of ['Left','Top','Width','Height'])if(note[key]!=null&&(!Number.isFinite(note[key])||Math.abs(note[key])>100000))fail('Недопустимое положение или размер заметки.');
+    if(note.FontSize!=null&&!(note.FontSize>=8&&note.FontSize<=48))fail('Недопустимый размер шрифта заметки.');
+    if(note.Color!=null&&!['yellow','pink','green','blue','purple'].includes(note.Color))fail('Неизвестный цвет заметки.');
+    let total=0;
+    const blocks=(list,depth)=>{
+      if(!Array.isArray(list)||depth>12||(total+=list.length)>10000)fail('Заметка слишком сложная.');
+      for(const block of list){
+        if(!plain(block)||!['text','list','table','code'].includes(block.Kind))fail('Неизвестный блок заметки.');
+        if(block.Kind==='list'||block.Kind==='table'){
+          if(!Array.isArray(block.Items))fail('Не заданы элементы списка.');
+          if(block.Kind==='table'&&!(Number.isInteger(block.Columns)&&block.Columns>=1&&block.Columns<=30&&block.Items.length>0&&block.Items.length<=3000&&block.Items.length%block.Columns===0))fail('Повреждённая таблица.');
+          for(const item of block.Items)blocks(item,depth+1);
+        }else for(const inline of block.Inlines??[]){
+          if(!plain(inline)||!['run','line','check','image'].includes(inline.Kind))fail('Неизвестный элемент заметки.');
+          if(inline.Text!=null&&(typeof inline.Text!=='string'||inline.Text.length>200000))fail('Текст заметки слишком длинный.');
+          if(inline.Size!=null&&!(inline.Size>=6&&inline.Size<=72))fail('Недопустимый размер текста в заметке.');
+          if(inline.Width!=null&&!(inline.Width>0&&inline.Width<=100000))fail('Недопустимый размер изображения в заметке.');
+          if(inline.Kind==='image')png(inline.Png);
+        }
+      }
+    };
+    blocks(note.Content,0);
+  }
 }
 export function validateState(state,year=new Date().getFullYear()){
   if(!plain(state)||state.format!==FORMAT||!isDevice(state.device)||!plain(state.records))fail('Неизвестный формат синхронизации.');
@@ -104,12 +145,12 @@ export function validateState(state,year=new Date().getFullYear()){
 
 const clone=value=>value===null||value===undefined?null:JSON.parse(JSON.stringify(value));
 // previous = this profile's stored state (or null), local = collect(), peers = other devices' snapshots. Returns the new state.
-export function merge(previous,local,peers,year=new Date().getFullYear(),device=newDevice){
+export function merge(previous,local,peers,year=new Date().getFullYear(),device=newDevice,syncNotes=false){
   const state=previous&&Object.keys(previous).length?clone(previous):{format:FORMAT,device:device(),records:{}};
   validateState(state,year);
   const records=state.records,id=state.device;
   for(const key of new Set([...Object.keys(local),...Object.keys(records)])){
-    if(key.startsWith('notes:'))continue;
+    if(!syncNotes&&key.startsWith('notes:'))continue;
     const before=records[key],value=local[key]??null;
     if(before&&canonical(before.value)===canonical(value))continue;
     const clock=before?{...before.clock}:{};
@@ -157,15 +198,15 @@ export function merge(previous,local,peers,year=new Date().getFullYear(),device=
 }
 
 // What a merged state means for this device: the lists to store and whether anything differs from `local`.
-export function plan(local,state){
-  const incoming={},lists={dates:[],reminders:[],favorites:[],tasks:[]};
+export function plan(local,state,syncNotes=false){
+  const incoming={},lists={dates:[],reminders:[],favorites:[],tasks:[],notes:[]};
   for(const [key,entry] of Object.entries(state.records)){
     const [kind]=key.split(':');
-    if(kind==='notes'||entry.value===null||entry.value===undefined)continue;
+    if(entry.value===null||entry.value===undefined||kind==='notes'&&!syncNotes)continue;
     incoming[key]=entry.value;
     lists[kind].push(entry.value);
   }
-  const own=Object.fromEntries(Object.entries(local).filter(([key])=>OWN_KINDS.includes(key.split(':')[0])));
+  const own=Object.fromEntries(Object.entries(local).filter(([key])=>OWN_KINDS.includes(key.split(':')[0])||syncNotes&&key.startsWith('notes:')));
   const changed=canonical(own)!==canonical(incoming);
   const modifiedDates=Object.keys(own).filter(key=>key.startsWith('dates:')&&canonical(own[key])!==canonical(incoming[key]??null)).map(key=>key.slice(6));
   return {changed,lists,modifiedDates,backup:own};

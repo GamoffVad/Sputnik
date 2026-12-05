@@ -276,6 +276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         try await prepareSmokeTest(store: store, server: server, pet: pet)
                         try await MacStickyNotes.verifyMultipleNotes(in: store.dataDirectory, palette: pet.palette)
                         try StickyShareChannel.verifyTargets()
+                        try NoteConvert.verify()
                         try NoteAttachments.verify(in: store.dataDirectory)
                         let workArea = CGRect(x: -1200, y: 20, width: 1200, height: 760)
                         let outside = CGRect(x: -1300, y: 710, width: 230, height: 230)
@@ -521,6 +522,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             stickyNotes.flush { continuation.resume() }
         }
+    }
+
+    /// The sticky notes in the Windows format, for synchronization and export.
+    func notesForSync() throws -> [[String: Any]] {
+        guard let stickyNotes else { throw MacError("Заметки пока недоступны.") }
+        return stickyNotes.windowsNotes()
+    }
+
+    func applySyncedNotes(_ notes: [[String: Any]], replace: Bool) throws {
+        guard let pet, let stickyNotes else { throw MacError("Заметки пока недоступны.") }
+        stickyNotes.applyWindowsNotes(notes, replace: replace, palette: pet.palette)
     }
 
     /// Re-reads everything a profile switch rewrites: sticky notes, hotkeys and the workspace.

@@ -59,6 +59,11 @@ enum MacBridge {
             guard name.count <= 300 else { throw MacError("Недопустимый ID модели.") }
             if base.absoluteString != (store.readSettings("model.json")["url"] as? String) { try writeKey(nil) }
             try store.writeSettings(["url": base.absoluteString, "model": name], name: "model.json")
+        case "notesExport":
+            return try app.notesForSync()
+        case "notesApply":
+            guard let list = values["notes"] as? [[String: Any]], list.count <= 1000 else { throw MacError("Некорректные заметки.") }
+            try app.applySyncedNotes(list, replace: values["replace"] as? Bool ?? false)
         case "settingsTab":
             if let id = payload as? String, AppDelegate.settingsTabs.contains(id) { AppDelegate.settingsLast = id }
         case "createNote":

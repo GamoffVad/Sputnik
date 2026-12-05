@@ -48,21 +48,26 @@ export async function syncNow({call,workspace,applyWorkspace,now=()=>new Date()}
     const year=now().getFullYear();
     const peers=await readPeers(call,config);
     if((await activeProfile(call))!==profile||canonical(await readConfig(call,profile))!==canonical(config))return 'Настройки изменились. Повторите синхронизацию.';
+    // The native app converts its sticky notes to the Windows format; without it (older app) notes are only carried through.
+    let syncNotes=true;
+    try{await call('notesExport');}catch{syncNotes=false;}
     const gather=async()=>{
       const [dates,tasks]=await Promise.all([call('readData','dates.json'),call('readData','tasks.json')]);
       const {favorites,reminders}=workspace();
-      return collect({favorites,reminders,dates:Array.isArray(dates)?dates:[],tasks:Array.isArray(tasks)?tasks:[]},year);
+      const notes=syncNotes?await call('notesExport'):[];
+      return collect({favorites,reminders,dates:Array.isArray(dates)?dates:[],tasks:Array.isArray(tasks)?tasks:[],notes:Array.isArray(notes)?notes:[]},year);
     };
     const local=await gather();
     const stored=await call('readData','sync-state-'+profile+'.json');
-    const merged=merge(plain(stored)&&Object.keys(stored).length?stored:null,local,peers,year);
-    const result=plan(local,merged);
+    const merged=merge(plain(stored)&&Object.keys(stored).length?stored:null,local,peers,year,undefined,syncNotes);
+    const result=plan(local,merged,syncNotes);
     if(result.changed){
       if(canonical(await gather())!==canonical(local))return 'Данные изменились во время синхронизации. Повторите синхронизацию.';
       await call('syncBackup',{value:result.backup});
       await call('writeData',{name:'dates.json',value:result.lists.dates});
       await call('writeData',{name:'tasks.json',value:result.lists.tasks});
       await applyWorkspace({favorites:result.lists.favorites,reminders:result.lists.reminders});
+      if(syncNotes)await call('notesApply',{notes:result.lists.notes,replace:true});
       if(result.modifiedDates.length>0){
         const inbox=await call('readData','notifications.json');
         if(Array.isArray(inbox))await call('writeData',{name:'notifications.json',value:inbox.filter(item=>

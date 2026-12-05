@@ -69,7 +69,8 @@ assert.deepEqual(p1.modifiedDates,['d1']);
 assert.ok(Object.keys(p1.backup).length===2);
 
 // Notes of another platform are carried through untouched and never deleted by this device.
-const winNote={Id:'n1',Title:'Windows note',Text:'x'};
+const noteBlock=text=>({Kind:'text',Inlines:[{Kind:'run',Text:text,Bold:false,Italic:false,Underline:false,Strike:false,Checked:false,Png:null,Mono:false,Size:null,Width:null}],Items:null,Numbered:false,Columns:0});
+const winNote={Id:'n1',Content:[noteBlock('Windows note')],Left:1,Top:2,Color:'pink',Width:300,Height:200,Pinned:false,Ruled:true,FontSize:null,Created:1790000000000};
 const fromWindows=merge(null,collect({}),[],2026,idB);
 fromWindows.records['notes:n1']={value:winNote,clock:{[B]:1}};
 const mac=merge(null,collect({tasks:[t1]}),[fromWindows],2026,idA);
@@ -77,6 +78,25 @@ assert.deepEqual(mac.records['notes:n1'].value,winNote);
 const macLater=merge(mac,collect({tasks:[t1]}),[],2026,idA);
 assert.deepEqual(macLater.records['notes:n1'],{value:winNote,clock:{[B]:1}});
 assert.equal(plan(collect({tasks:[t1]}),mac).changed,false,'notes never count as a local change');
+// With a native converter notes are synced like everything else: collected, merged and applied.
+const macNote={...winNote,Id:'m1',Content:[noteBlock('Mac note')]};
+const withNotes=merge(null,collect({notes:[macNote]}),[fromWindows],2026,idA,true);
+assert.deepEqual(Object.keys(withNotes.records).filter(key=>key.startsWith('notes:')).sort(),['notes:m1','notes:n1']);
+const notePlan=plan(collect({notes:[macNote]}),withNotes,true);
+assert.equal(notePlan.changed,true,'the Windows note has to be applied here');
+assert.deepEqual(notePlan.lists.notes.map(note=>note.Id).sort(),['m1','n1']);
+const settled=merge(withNotes,collect({notes:[macNote,winNote]}),[],2026,idA,true);
+assert.equal(plan(collect({notes:[macNote,winNote]}),settled,true).changed,false);
+// Deleting a note here is remembered and sent on.
+const afterDelete=merge(settled,collect({notes:[macNote]}),[],2026,idA,true);
+assert.equal(afterDelete.records['notes:n1'].value,null);
+assert.equal(plan(collect({notes:[macNote]}),afterDelete,true).lists.notes.length,1);
+// Validation of notes.
+for(const bad of [{...macNote,Color:'red'},{...macNote,Content:'x'},{...macNote,Width:1e9},{...macNote,Content:[{Kind:'video'}]},
+  {...macNote,Content:[{Kind:'table',Items:[[]],Columns:2}]},{...macNote,Content:[{Kind:'text',Inlines:[{Kind:'image',Png:'AAAA'}]}]}])
+  assert.throws(()=>collect({notes:[bad]}),undefined,JSON.stringify(bad).slice(0,60));
+const png=Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]),Buffer.from([0,0,0,2,0,0,0,3,8,6,0,0,0])]).toString('base64');
+collect({notes:[{...macNote,Content:[{Kind:'text',Inlines:[{Kind:'image',Png:png,Width:20}],Items:null,Numbered:false,Columns:0}]}]});
 // A deleted note unlinks its reminder.
 fromWindows.records['notes:n1']={value:null,clock:{[B]:2}};
 fromWindows.records['reminders:r1']={value:{id:'r1',title:'Linked',due:1,noteId:'n1'},clock:{[B]:1}};

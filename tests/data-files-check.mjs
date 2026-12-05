@@ -17,8 +17,16 @@ assert.deepEqual(validate('reminders',[{...reminder,repeat:'custom',repeatMinute
 assert.throws(()=>readPackage('dates',JSON.stringify(pack)),/нужного типа/);
 assert.throws(()=>readPackage('reminders',JSON.stringify({...pack,version:2})),/версии 1/);
 assert.throws(()=>readPackage('reminders','{broken'),/повреждён/);
-assert.throws(()=>readPackage('notes','{}'),/неподдерживаем/);
+assert.throws(()=>readPackage('tasks','{}'),/неподдерживаем/);
 assert.throws(()=>readPackage('reminders','x'.repeat(8_000_001)),/велик/);
+
+// Notes use the Windows block format.
+const block={Kind:'text',Inlines:[{Kind:'run',Text:'Текст',Bold:false,Italic:false,Underline:false,Strike:false,Checked:false,Png:null,Mono:false,Size:null,Width:null}],Items:null,Numbered:false,Columns:0};
+const note={Id:'n1',Content:[block],Left:null,Top:null,Color:'blue',Width:300,Height:200,Pinned:false,Ruled:true,FontSize:null,Created:1};
+readPackage('notes',JSON.stringify(createPackage('notes',[note])));
+assert.throws(()=>validate('notes',[note,note]),/повторяются/);
+assert.throws(()=>validate('notes',[{...note,Color:'red'}]));
+assert.deepEqual(mergeById([{Id:'a',v:1}],[{Id:'a',v:2},{Id:'b',v:3}],'Id').items,[{Id:'a',v:2},{Id:'b',v:3}]);
 
 // Dates go through the same validation as the dates screen.
 const date={id:'d1',name:'Мама',kind:'birthday',month:3,day:4,year:null,minute:540,leadDays:[0],leapRule:'feb28'};

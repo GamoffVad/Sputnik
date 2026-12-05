@@ -5,7 +5,7 @@ import {readStatus,syncNow,writeConfig} from '../wwwroot/components/sync-run.js'
 const shared=new Map();
 function device(){
   const files=new Map(),backups=[];
-  const workspace={favorites:[],reminders:[]};
+  const workspace={favorites:[],reminders:[]},notes=[];
   const call=async(action,payload)=>{
     const values=structuredClone(payload);
     switch(action){
@@ -14,11 +14,13 @@ function device(){
       case 'syncFolderRead':return [...shared.entries()].filter(([key])=>key.startsWith(values.folder+'|')).map(([,value])=>structuredClone(value));
       case 'syncFolderWrite':shared.set(values.folder+'|'+values.device,structuredClone(values.state));return null;
       case 'syncBackup':backups.push(values.value);return null;
+      case 'notesExport':return structuredClone(notes);
+      case 'notesApply':notes.length=0;notes.push(...values.notes);return null;
       default:throw new Error('unexpected '+action);
     }
   };
   const run=()=>syncNow({call,workspace:()=>workspace,applyWorkspace:async next=>{workspace.favorites=next.favorites;workspace.reminders=next.reminders;},now:()=>new Date(2026,11,5,9,7)});
-  return {files,backups,workspace,call,run};
+  return {files,backups,workspace,notes,call,run};
 }
 const A=device(),B=device();
 
@@ -66,6 +68,16 @@ B.files.set('notifications.json',[{id:'date:d1:2027',done:false},{id:'date:d1:20
 A.files.set('dates.json',[{...date,name:'Мама!'}]);
 await A.run();await B.run();
 assert.deepEqual(B.files.get('notifications.json').map(i=>i.id),['date:d1:2026','other']);
+
+// Notes (Windows format) travel as well, deletions included.
+const block=text=>({Kind:'text',Inlines:[{Kind:'run',Text:text,Bold:false,Italic:false,Underline:false,Strike:false,Checked:false,Png:null,Mono:false,Size:null,Width:null}],Items:null,Numbered:false,Columns:0});
+const note=(id,text)=>({Id:id,Content:[block(text)],Left:null,Top:null,Color:null,Width:null,Height:null,Pinned:false,Ruled:true,FontSize:null,Created:1});
+A.notes.push(note('n1','Первая'),note('n2','Вторая'));
+await A.run();await B.run();
+assert.deepEqual(B.notes.map(n=>n.Id).sort(),['n1','n2']);
+B.notes.splice(0,1);
+await B.run();await A.run();
+assert.deepEqual(A.notes.map(n=>n.Id),['n2']);
 
 // A broken configuration stops the pass and is reported in the status.
 await writeConfig(A.call,'default',{enabled:true,mode:'github',repo:'broken'},false);
