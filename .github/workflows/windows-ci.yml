@@ -1,4 +1,4 @@
-name: Windows — CI build and unit tests
+name: Windows — CI build, unit tests and UI checks
 
 on:
   push:
@@ -15,7 +15,9 @@ on:
       - 'Features/**'
       - 'Workspace/**'
       - 'Components/**'
-      - 'tests/Sputnik.UnitTests/**'
+      - 'tests/**'
+      - 'macos/tests/**'
+      - 'wwwroot/**'
       - '.github/workflows/windows-ci.yml'
   pull_request:
     paths:
@@ -30,7 +32,9 @@ on:
       - 'Features/**'
       - 'Workspace/**'
       - 'Components/**'
-      - 'tests/Sputnik.UnitTests/**'
+      - 'tests/**'
+      - 'macos/tests/**'
+      - 'wwwroot/**'
       - '.github/workflows/windows-ci.yml'
 
 concurrency:
@@ -56,3 +60,50 @@ jobs:
         run: dotnet build Sputnik.csproj -c Release -p:Win7=true -p:PlatformTarget=x64 -p:BaseIntermediateOutputPath=artifacts/win7/obj-x64/ --nologo
       - name: Build Windows 7 SP1 x86 (net48)
         run: dotnet build Sputnik.csproj -c Release -p:Win7=true -p:PlatformTarget=x86 -p:BaseIntermediateOutputPath=artifacts/win7/obj-x86/ --nologo
+
+  # Headless-capable WPF checks. They reference the Release build in bin/Release/net10.0-windows
+  # (their default SputnikDirectory), so no installer payload is needed. Every check runs even if an
+  # earlier one failed; the step fails at the end listing all failures.
+  ui-checks:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Windows 10/11 (net10.0-windows)
+        run: dotnet build Sputnik.csproj -c Release --nologo
+      - name: Run UI checks
+        shell: pwsh
+        run: |
+          $failed = @()
+          function Invoke-Check([string]$name, [string[]]$arguments) {
+            Write-Host "::group::$name"
+            & dotnet @arguments
+            $code = $LASTEXITCODE
+            Write-Host '::endgroup::'
+            if ($code -ne 0) { Write-Host "::error::$name failed with exit code $code"; $script:failed += $name }
+          }
+          Invoke-Check 'workspace-check --components' @('run','-c','Release','--project','tests/workspace-check/Check.csproj','--','--components')
+          foreach ($check in @('pet-removal-check','notification-check','memory-check','application-icons-check','favorites-notes-check','note-snapping-check')) {
+            Invoke-Check $check @('run','-c','Release','--project',"tests/$check/Check.csproj",'--',"artifacts/qa/$check-ci")
+          }
+          Invoke-Check 'fixed-area-check' @('run','-c','Release','--project','tests/fixed-area-check/Check.csproj')
+          Invoke-Check 'neutral-pose-check' @('run','-c','Release','--project','tests/neutral-pose-check/Check.csproj')
+          if ($failed.Count -gt 0) { throw "Failed checks: $($failed -join ', ')" }
+      - name: Upload check artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-check-artifacts
+          path: artifacts/qa
+          if-no-files-found: ignore
+
+  # Language-neutral format vectors (tests/vectors) shared by the Windows and macOS clients.
+  format-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate vector files
+        run: python3 macos/tests/check_vectors.py

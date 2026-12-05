@@ -1,3 +1,45 @@
+# Тесты Спутника: обзор
+
+Ниже перечислены все проверки репозитория. Время указано приблизительно (полная сборка уже выполнена). Колонка «Рабочий стол» означает, что проверка открывает настоящие WPF-окна и требует интерактивного сеанса Windows (на раннере GitHub `windows-2025` он есть). Подробные описания и команды запуска — в разделах ниже.
+
+| Проверка | Что покрывает | Время | Рабочий стол | CI |
+|---|---|---|---|---|
+| `Sputnik.UnitTests` (xUnit) | Сервисы, профили, питомцы, заметки, синхронизация папок, векторы форматов | до 1 мин | нет | `windows-ci.yml` / `build-and-test` |
+| `Sputnik.UnitTests/FormatVectorsTests.cs` | Общие векторы `tests/vectors`: манифест `.pet` и модель блоков заметки | секунды | нет | там же |
+| `macos/tests/check_vectors.py` | Те же векторы: форма файлов и эталонная модель правил `.pet` на Python (клиент macOS) | секунды | нет | `windows-ci.yml` / `format-vectors` (ubuntu) |
+| `workspace-check --components` | Страницы, избранное, напоминания, заметки, ответы API, импорт питомцев, горячие клавиши | 2–4 мин | да | `ui-checks` |
+| `workspace-check` (режимы `--appearance-only`, `--notes-only`, `--sphere-preview-only`, `--glass-icons-only`, `--clipping-only`, `--note-paste-only`, `--note-menu-only`, без аргументов) | Размеры окон, автоцвет, настройки, меню, сфера, анимации | 3–6 мин | да | только локально (`Run-Checks.ps1`) |
+| `pet-removal-check` | Удаление и возврат питомца, защита встроенного | до 1 мин | да | `ui-checks`, релиз |
+| `notification-check` | Окно напоминания, отложить/выполнить, связанная заметка | 1–2 мин | да | `ui-checks`, релиз |
+| `memory-check` | Кадры атласа, кэш, освобождение предпросмотра | 1–2 мин | да | `ui-checks`, релиз |
+| `application-icons-check` | Значки EXE/DOCX/ярлыков, избранное, сфера | 1–2 мин | да | `ui-checks`, релиз |
+| `favorites-notes-check` | Значки сайтов, избранное, линейки и шрифты заметок | 2–3 мин | да | `ui-checks`, релиз |
+| `note-snapping-check` | Привязка и стыковка заметок, `WM_MOVING` | до 1 мин | да | `ui-checks`, релиз |
+| `fixed-area-check` | Общая опора и пакеты `PET/<id>/exports` | 1 мин | да | `ui-checks` |
+| `neutral-pose-check` | Пакет v3, пиксельное сравнение опорного кадра, переходы | 1–2 мин | да | `ui-checks` |
+| `playback-controls-check` | Кнопки воспроизведения питомца | до 1 мин | да | только релиз (нужен payload) |
+| `tray-check` | Значок и меню в трее | до 1 мин | да | только локально |
+| `eagle-check`, `beat-package-check` | Реальные пакеты питомцев из релиза | 1–2 мин | да | только релиз (скачивают пакеты, нужен payload) |
+| `installed-library-check` | Установленная библиотека питомцев пользователя | до 1 мин | да | нет (читает данные установленного приложения, запускать вручную) |
+| `legacy-smoke` | Сборка .NET Framework 4.8 (Windows 7), x64/x86 | 2–3 мин | да | сборка net48 в CI, запуск — `Run-Checks.ps1 -Legacy` |
+| `model-picker-check.mjs`, `picker-popover-check.mjs`, `pet-theme-check.mjs` | Скрипты веб-интерфейса (Node.js) | секунды | нет | нет (запуск вручную) |
+
+`Run-Checks.ps1` последовательно запускает все WPF-проверки локально; `-Legacy` добавляет Windows 7.
+
+## Векторы форматов
+
+`tests/vectors/` содержит независимые от языка JSON-файлы, общие для Windows (WPF) и macOS (Swift):
+
+- `pet-manifest.json` — проверка манифеста `.pet` (допустимые и недопустимые случаи: обход пути, геометрия, размеры, повторы и зарезервированные идентификаторы). Формат описан в `SPEC.md`, эталон — `Pets/PetPackages.cs`.
+- `note-content.json` — круговое преобразование модели блоков заметки (`BlockData` / `InlineData` в `Notes/StickyNoteContent.cs`).
+- `generate.py` — генератор обоих файлов: `python tests/vectors/generate.py tests/vectors`. Правьте генератор, а не JSON вручную.
+
+Windows проверяет векторы в `FormatVectorsTests.cs` (`dotnet test tests/Sputnik.UnitTests/Sputnik.UnitTests.csproj -c Release --filter FormatVectorsTests`). Для macOS `python3 macos/tests/check_vectors.py` проверяет форму файлов и согласованность эталонной модели правил; подключение векторов к самому Swift-клиенту пока не сделано. Новое правило формата добавляйте векторами в обе реализации.
+
+## Запуск в CI
+
+`.github/workflows/windows-ci.yml` запускается при изменениях в `tests/**` и исходниках: `build-and-test` (сборка, unit-тесты, сборки Windows 7), `ui-checks` (проверки WPF без установочного payload; все проверки выполняются даже после сбоя, итоговый шаг перечисляет упавшие, журналы `artifacts/qa` сохраняются при ошибке) и `format-vectors`. Тяжёлые проверки с payload и пакетами питомцев остаются в `windows-release.yml`.
+
 # Проверка Windows-интерфейса
 
 Запускать из корня репозитория в интерактивном сеансе Windows с .NET SDK 10. Тесты открывают настоящие WPF-окна. Во время прогона не взаимодействуйте с ними. Тестовые заметки, настройки и изображения создаются в `artifacts`; пользовательские данные не заменяются. API использует подменённый HttpMessageHandler, значки сайтов — временный HTTP-сервер на loopback. Отправки сообщений во внешние сервисы нет.
