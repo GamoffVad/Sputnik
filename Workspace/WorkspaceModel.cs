@@ -3,10 +3,11 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class ModelScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
     private static readonly (string Name, string Url)[] Providers =
     [
@@ -22,9 +23,20 @@ public partial class MainWindow
     private const string EyeIcon = "M1 8C3 4 5.5 3 8 3S13 4 15 8C13 12 10.5 13 8 13S3 12 1 8Z M8 6A2 2 0 1 0 8 10A2 2 0 1 0 8 6";
     private const string EyeOffIcon = EyeIcon + " M2 2L14 14";
 
+    private string Settings => Host.Files.ModelSettingsPath;
+
+    public override void Show(string id) => ShowModel();
+
+    internal void SaveModel(JsonNode payload) => ModelClient.SaveModel(Settings, payload);
+
+    internal Task<ModelCatalog> ListModels(JsonNode? draft) => ModelClient.ListModelsAsync(Host.Http, Settings, draft);
+
+    internal Task<string> Send(JsonNode? draft, JsonArray messages, bool testing) =>
+        ModelClient.SendAsync(Host.Http, Settings, draft, messages, testing);
+
     private void ShowModel(string? notice = null)
     {
-        var saved = Read(Settings);
+        var saved = WorkspaceStore.ReadJson(Settings);
         var fields = PageFields("Модель и API");
         var provider = new ComboBox { MaxDropDownHeight = 375,
             ItemsSource = Providers.Select(item => item.Name).Append("Другой провайдер").ToArray() };
@@ -151,7 +163,7 @@ public partial class MainWindow
         if (savedHint is not null) key.Padding = keyText.Padding = new Thickness(8, 2, 64, 2);
         erase.Click += (_, _) =>
         {
-            if (MessageBox.Show(this, "Удалить сохранённый API-ключ? Он будет стёрт с этого компьютера.", "Спутник",
+            if (MessageBox.Show(Host.Owner, "Удалить сохранённый API-ключ? Он будет стёрт с этого компьютера.", "Спутник",
                     MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
             try { ModelClient.ClearSavedKey(Settings); ShowModel("Ключ удалён."); }
             catch (Exception error) { status.Text = error.Message; }
@@ -171,7 +183,7 @@ public partial class MainWindow
             {
                 SaveModel(Draft());
                 key.Clear();
-                Hide();
+                Host.HideWindow();
             }
             catch (Exception error) { status.Text = error.Message; }
         };

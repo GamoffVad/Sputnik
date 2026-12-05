@@ -6,11 +6,15 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    public override void Show(string id) => ShowFavorites();
+
+
     private void ShowFavorites()
     {
         var add = WorkspaceUi.IconButton("Добавить сайт, программу или файл", "M8 2V14 M2 8H14", true);
@@ -51,7 +55,7 @@ public partial class MainWindow
             content.Margin = new Thickness(6, 3, 2, 3);
             content.ToolTip = target;
             var open = WorkspaceUi.IconButton($"Открыть «{title}»", WorkspaceUi.ExpandIcon);
-            open.Click += (_, _) => { try { OpenTarget(kind, target); } catch (Exception error) { ShowError(error); } };
+            open.Click += (_, _) => { try { TargetLauncher.OpenTarget(kind, target); } catch (Exception error) { ShowError(error); } };
             open.Background = Brushes.Transparent;
             open.BorderThickness = new Thickness(0);
             HoverCard.Attach(open, $"Открыть «{title}»");
@@ -108,7 +112,7 @@ public partial class MainWindow
 
     internal void RefreshFavoriteList()
     {
-        if (section == "favorites" && !editing && !draggingFavorite) ShowFavorites();
+        if (Host.CurrentSection == "favorites" && !Host.IsEditing && !draggingFavorite) ShowFavorites();
     }
 
     private const string FavoriteDragFormat = "Sputnik.FavoriteId";
@@ -187,7 +191,7 @@ public partial class MainWindow
 
     private void EditFavorite(JsonObject? existing)
     {
-        editing = true;
+        Host.BeginEditor();
         var root = Page(existing is null ? "Добавить в избранное" : "Изменить избранное",
             Button("Назад", () => OpenSection("favorites")), 18);
         var footer = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
@@ -200,12 +204,12 @@ public partial class MainWindow
         RadioButton Kind(string label, string icon)
         {
             var choice = new RadioButton { GroupName = group };
-            choice.SetResourceReference(StyleProperty, "SputnikSegment");
+            choice.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
             AutomationProperties.SetName(choice, label);
             var glyph = new System.Windows.Shapes.Path { Data = FavoriteIcons.Get(icon), Width = 15, Height = 15,
                 Stretch = Stretch.Uniform, StrokeThickness = 1.6, Margin = new Thickness(0, 0, 7, 0),
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
-            glyph.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Foreground)) { Source = choice });
+            glyph.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = choice });
             var content = new StackPanel { Orientation = Orientation.Horizontal };
             content.Children.Add(glyph);
             content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
@@ -264,7 +268,7 @@ public partial class MainWindow
                 CheckFileExists = true,
                 DereferenceLinks = false
             };
-            if (picker.ShowDialog(this) != true) return;
+            if (picker.ShowDialog(Host.Owner) != true) return;
             string file = picker.FileName;
             target.Text = file;
             if (string.IsNullOrWhiteSpace(title.Text)) title.Text = Path.GetFileNameWithoutExtension(file);
@@ -294,7 +298,7 @@ public partial class MainWindow
             glyph.UseTheme(System.Windows.Shapes.Shape.StrokeProperty, "Ink");
             var choice = new ComboBoxItem { Content = glyph, Tag = name, Width = 44, Height = 40,
                 Padding = new Thickness(8), HorizontalContentAlignment = HorizontalAlignment.Center };
-            choice.SetResourceReference(StyleProperty, "SputnikIconChoice");
+            choice.SetResourceReference(FrameworkElement.StyleProperty, "SputnikIconChoice");
             AutomationProperties.SetName(choice, name);
             TextSearch.SetText(choice, name);
             HoverCard.Attach(choice, name);
@@ -346,7 +350,7 @@ public partial class MainWindow
             if (!automatic) iconHint.Text = "Значок из библиотеки";
             else if (site) iconHint.Text = "Загрузится с сайта после сохранения";
             else if (cached is not null) iconHint.Text = monochrome.IsChecked == true ? "Монохромный значок файла" : "Значок выбранного файла";
-            else iconHint.Text = IsFileTarget(target.Text.Trim()) ? "Значок недоступен — используется стандартный" : "Выберите файл, программу или ярлык";
+            else iconHint.Text = TargetLauncher.IsFileTarget(target.Text.Trim()) ? "Значок недоступен — используется стандартный" : "Выберите файл, программу или ярлык";
         }
         void UpdateKind()
         {
@@ -385,7 +389,7 @@ public partial class MainWindow
             bool site = siteChoice.IsChecked == true;
             if (site)
             {
-                value = WebsiteAddress(value);
+                value = TargetLauncher.WebsiteAddress(value);
                 if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || string.IsNullOrEmpty(uri.Host))
                 {
                     status.Text = "Укажите адрес сайта, например example.com.";
@@ -393,7 +397,7 @@ public partial class MainWindow
                     return;
                 }
             }
-            else if (!IsFileTarget(value))
+            else if (!TargetLauncher.IsFileTarget(value))
             {
                 status.Text = "Выберите существующий файл, программу или ярлык.";
                 target.Focus();
@@ -455,7 +459,7 @@ public partial class MainWindow
     {
         try
         {
-            if (!await new SiteIcons(Favicons).UpdateFavorite(data, id, address)) return;
+            if (!await new SiteIcons(Favicons).UpdateFavorite(DataDirectory, id, address)) return;
             Desktop?.RefreshPet();
             RefreshFavoriteList();
         }

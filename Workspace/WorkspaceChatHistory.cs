@@ -2,15 +2,16 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed partial class ChatScreen
 {
     private void ShowChatHistory()
     {
-        chatHistory = null; chatScroll = null; chatSendState = null; chatTitle = null; displayedChat = null;
-        var chats = new ChatHistory(data);
+        ResetView();
+        var chats = new ChatHistory(DataDirectory);
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         var create = WorkspaceUi.IconButton("Новый чат", "M8 2V14 M2 8H14", true);
         create.Click += (_, _) => { chatDrafts.Remove(chats.Create()); ShowChat(); };

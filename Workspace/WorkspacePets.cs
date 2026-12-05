@@ -8,17 +8,21 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class PetsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    public override void Show(string id) => ShowPets();
+
+
     private string? removedPetToken;
     private string? removedPetName;
 
     private void ShowPets()
     {
-        var builtins = Read(Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "pets.json")) as JsonArray ?? new();
+        var builtins = WorkspaceStore.ReadJson(Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "pets.json")) as JsonArray ?? new();
         var pets = builtins.Concat(PetPackages.Installed(Pets)).OfType<JsonObject>()
             .GroupBy(pet => Value(pet, "id")).Select(group => group.First()).ToArray();
         var add = WorkspaceUi.IconButton("Добавить питомца", "M8 2V14 M2 8H14", true);
@@ -273,9 +277,9 @@ public partial class MainWindow
     {
         var path = Choose("Пакет питомца (*.pet)|*.pet");
         if (path is null) return;
-        var host = PanelHost.Content;
+        var host = Host.PanelContent;
         var staged = await Task.Run(() => PetPackages.Stage(path, Pending, Pets));
-        if (!ReferenceEquals(PanelHost.Content, host) || !IsVisible) return;
+        if (!ReferenceEquals(Host.PanelContent, host) || !Host.IsWindowVisible) return;
         var page = Editor(Value(staged, "name", "Предпросмотр питомца"));
         var motion = new ComboBox();
         var useTheme = new CheckBox { Content = "Применить палитру питомца", IsChecked = true };

@@ -5,21 +5,25 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.Win32;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class DataFilesScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    public override void Show(string id) => ShowDataFiles();
+
+
     private void ShowDataFiles()
     {
-        editing = true;
-        var root = Page("Импорт и экспорт", Button("Назад", () => OpenSection(section)), 18);
+        Host.BeginEditor();
+        var root = Page("Импорт и экспорт", Button("Назад", () => OpenSection(Host.CurrentSection)), 18);
         var status = Status(12);
         AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Assertive);
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         footer.Children.Add(status);
         footer.Children.Add(Button("Открыть папку данных", () =>
-            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + data + "\"") { UseShellExecute = true })));
+            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + DataDirectory + "\"") { UseShellExecute = true })));
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
         var page = new StackPanel();
@@ -37,8 +41,8 @@ public partial class MainWindow
                     Desktop?.FlushNotes();
                     var picker = new SaveFileDialog { FileName = DataTransfer.FileName(entry.Item1), DefaultExt = ".json",
                         Filter = entry.Item2 + " Спутника|*.sputnik-" + entry.Item1 + ".json", AddExtension = true, OverwritePrompt = true };
-                    if (picker.ShowDialog(this) != true) return;
-                    new DataTransfer(data).Export(entry.Item1, picker.FileName);
+                    if (picker.ShowDialog(Host.Owner) != true) return;
+                    new DataTransfer(DataDirectory).Export(entry.Item1, picker.FileName);
                     status.Text = "Сохранено: " + Path.GetFileName(picker.FileName);
                 }
                 catch (Exception error) { status.Text = error.Message; }
@@ -48,7 +52,7 @@ public partial class MainWindow
                 try
                 {
                     var picker = new OpenFileDialog { Filter = entry.Item2 + " Спутника|*.sputnik-" + entry.Item1 + ".json|JSON|*.json", CheckFileExists = true };
-                    if (picker.ShowDialog(this) == true) status.Text = ImportDataFile(entry.Item1, picker.FileName);
+                    if (picker.ShowDialog(Host.Owner) == true) status.Text = ImportDataFile(entry.Item1, picker.FileName);
                 }
                 catch (Exception error) { status.Text = error.Message; }
             });
@@ -63,7 +67,7 @@ public partial class MainWindow
 
     private string ImportDataFile(string kind, string path)
     {
-        var transfer = new DataTransfer(data);
+        var transfer = new DataTransfer(DataDirectory);
         var package = transfer.Read(kind, path);
         Desktop?.FlushNotes();
         bool reopenNotes = kind == "notes" && Desktop?.PrepareNotesImport() == true;

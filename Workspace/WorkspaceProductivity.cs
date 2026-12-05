@@ -2,11 +2,23 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class ProductivityScreen(IWorkspaceHost host) : ToolScreen(host)
 {
+    public override void Show(string id)
+    {
+        switch (id)
+        {
+            case "focus": ShowFocus(); break;
+            case "profiles": ShowProfiles(); break;
+            default: ShowCommands(); break;
+        }
+    }
+
+
     private void ShowCommands()
     {
         var page = ToolPage("Быстрые команды");
@@ -31,7 +43,7 @@ public partial class MainWindow
             if (command.Kind == "note")
                 Desktop?.CreateNote(command.Text);
             else if (command.Kind == "focus")
-                new FocusClock(data).Start(DateTimeOffset.Now, command.Minutes);
+                new FocusClock(DataDirectory).Start(DateTimeOffset.Now, command.Minutes);
             else
                 UpdateWorkspace(state => Items(state, "reminders").Add(new JsonObject { ["id"] = Guid.NewGuid().ToString("N"), ["title"] = command.Text, ["due"] = command.Due, ["repeat"] = "none", ["done"] = false }));
             draft = null;
@@ -51,7 +63,7 @@ public partial class MainWindow
     private void ShowFocus()
     {
         var page = ToolPage("Фокус");
-        var clock = new FocusClock(data);
+        var clock = new FocusClock(DataDirectory);
         var state = clock.Load();
         var label = Text("", "Accent", 22);
         var remaining = Text("", size: 36);
@@ -105,7 +117,7 @@ public partial class MainWindow
     }
     private void ShowProfiles()
     {
-        var manager = new PersonalProfiles(data);
+        var manager = new PersonalProfiles(DataDirectory);
         var value = manager.Load();
         var page = ToolPage("Профили");
         page.Children.Add(Text("Профиль хранит свои заметки, задачи, избранное, сочетания клавиш, даты, напоминания и тихие часы. Питомец, чат и API остаются общими.", "Muted", 12));

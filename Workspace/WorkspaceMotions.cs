@@ -2,11 +2,23 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class MotionsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    private Action? motionRefresh;
+
+    public override void Show(string id) => ShowMotions();
+
+    public override void Hide() => motionRefresh = null;
+
+    internal void RefreshPlaybackControls() => motionRefresh?.Invoke();
+
+    internal void SaveShufflePreference(bool enabled) => UpdateWorkspace(current => current["shuffleMotions"] = enabled);
+
+
     private void ShowMotions()
     {
         var page = PageFields("Движения");
@@ -25,7 +37,7 @@ public partial class MainWindow
         transport.Width = transport.Height = 42;
         transport.Margin = new Thickness(0, 0, 10, 0);
         var shuffle = new CheckBox { Content = Text("Случайный порядок", size: 13), MinHeight = 42, VerticalAlignment = VerticalAlignment.Center };
-        shuffle.SetResourceReference(StyleProperty, "SputnikSettingsToggle");
+        shuffle.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
         shuffle.ToolTip = "Выключено — движения воспроизводятся по порядку";
         AutomationProperties.SetName(shuffle, "Случайный порядок");
         shuffle.Click += (_, _) =>
@@ -55,7 +67,7 @@ public partial class MainWindow
             var (name, isEnabled) = clips[i];
             int index = i;
             var play = Button("", () => Desktop?.SetPlayback("clip", index));
-            play.SetResourceReference(StyleProperty, "SputnikIconButton");
+            play.SetResourceReference(FrameworkElement.StyleProperty, "SputnikIconButton");
             var icon = new System.Windows.Shapes.Path
             {
                 Width = 8, Height = 10, Stretch = System.Windows.Media.Stretch.Fill,
@@ -114,7 +126,7 @@ public partial class MainWindow
             StrokeLineJoin = System.Windows.Media.PenLineJoin.Round
         };
         icon.SetBinding(System.Windows.Shapes.Shape.StrokeProperty,
-            new System.Windows.Data.Binding(nameof(Foreground)) { Source = button });
+            new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = button });
         button.Content = icon;
         return button;
     }

@@ -4,10 +4,11 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed partial class ToolsScreen
 {
     // Icon geometry (16x16 grid) and colour per tool id; the colour tints the badge behind the icon.
     private static readonly Dictionary<string, (string Icon, string Color)> ToolLooks = new()
