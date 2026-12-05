@@ -59,6 +59,8 @@ enum MacBridge {
             guard name.count <= 300 else { throw MacError("Недопустимый ID модели.") }
             if base.absoluteString != (store.readSettings("model.json")["url"] as? String) { try writeKey(nil) }
             try store.writeSettings(["url": base.absoluteString, "model": name], name: "model.json")
+        case "sftpKey", "sftpProbe", "sftpTrust", "sftpInstallKey", "sftp":
+            return try await SyncSftp.execute(action, values, store: store)
         case "notesExport":
             return try app.notesForSync()
         case "notesApply":

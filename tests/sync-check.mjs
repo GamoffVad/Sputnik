@@ -118,4 +118,8 @@ validateConfig({enabled:true,mode:'github',repo:'ivan/sputnik-data',branch:'main
 assert.throws(()=>validateConfig({mode:'github',repo:'broken',branch:'',path:''}),/владелец/);
 assert.throws(()=>validateConfig({mode:'github',repo:'a/b',branch:'',path:'../x'}),/папка/);
 assert.throws(()=>validateConfig({mode:'folder',folder:' '}),/папку/);
+validateConfig({enabled:true,mode:'sftp',host:'78.17.130.38',port:22,user:'ivan',remote:'/home/ivan/sputnik',fingerprint:'SHA256:abc'});
+validateConfig({enabled:false,mode:'sftp',host:'example.com',port:2222,user:'ivan',remote:'~/sputnik',fingerprint:''});
+for(const [bad,message] of [[{host:'-oProxyCommand=x'},/адрес/],[{port:70000},/Порт/],[{port:'22'},/Порт/],[{user:'-a'},/логин/],[{remote:''},/папку/],[{remote:'../x'},/Недопустимый/],[{remote:'a"b'},/Недопустимый/],[{fingerprint:''},/отпечаток/]])
+  assert.throws(()=>validateConfig({enabled:true,mode:'sftp',host:'h.example',port:22,user:'ivan',remote:'/r',fingerprint:'SHA256:abc',...bad}),message,JSON.stringify(bad));
 console.log('sync checks passed');

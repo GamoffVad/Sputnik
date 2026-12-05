@@ -23,7 +23,8 @@ export async function writeConfig(call,profile,config,resetState){
   await call('writeData',{name:'sync-config.json',value:next});
   if(resetState)await call('writeData',{name:'sync-state-'+profile+'.json',value:{}});
 }
-export const sameLocation=(a,b)=>canonical({mode:a?.mode,folder:a?.folder,repo:a?.repo,branch:a?.branch,path:a?.path})===canonical({mode:b?.mode,folder:b?.folder,repo:b?.repo,branch:b?.branch,path:b?.path});
+const place=c=>({mode:c?.mode,folder:c?.folder,repo:c?.repo,branch:c?.branch,path:c?.path,host:c?.host,port:c?.port,user:c?.user,remote:c?.remote});
+export const sameLocation=(a,b)=>canonical(place(a))===canonical(place(b));
 export async function readStatus(call,profile){
   const all=await call('readData','sync-status.json');
   return plain(all)&&typeof all[profile]==='string'?all[profile]:'Синхронизация ещё не выполнялась.';
@@ -32,10 +33,13 @@ async function writeStatus(call,profile,message){
   const all=await call('readData','sync-status.json');
   await call('writeData',{name:'sync-status.json',value:{...(plain(all)?all:{}),[profile]:message}});
 }
-const location=config=>config.mode==='github'?{repo:config.repo,branch:config.branch??'',path:config.path??''}:{folder:config.folder};
-export const readPeers=(call,config)=>call(config.mode==='github'?'syncGitHub':'syncFolderRead',config.mode==='github'?{op:'download',...location(config)}:location(config));
+const location=config=>config.mode==='github'?{repo:config.repo,branch:config.branch??'',path:config.path??''}
+  :config.mode==='sftp'?{host:config.host,port:config.port??22,user:config.user,remote:config.remote}:{folder:config.folder};
+export const readPeers=(call,config)=>config.mode==='github'?call('syncGitHub',{op:'download',...location(config)})
+  :config.mode==='sftp'?call('sftp',{op:'download',...location(config)}):call('syncFolderRead',location(config));
 const publish=(call,config,state)=>config.mode==='github'
   ?call('syncGitHub',{op:'upload',...location(config),device:state.device,state})
+  :config.mode==='sftp'?call('sftp',{op:'upload',...location(config),device:state.device,state})
   :call('syncFolderWrite',{...location(config),device:state.device,state});
 
 // workspace() -> {favorites, reminders} (live); applyWorkspace({favorites, reminders}) stores them. Returns the message to show.

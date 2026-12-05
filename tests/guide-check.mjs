@@ -9,6 +9,6 @@ const {chapters}=JSON.parse(built);
 const titles=chapters.map(c=>c.title);
 for(const expected of ['Напоминания','Инструменты','Дни рождения и даты','Календарь','Фокус','Быстрые команды','Модули: погода и задачи','Синхронизация'])assert.ok(titles.includes(expected),expected);
 const text=JSON.stringify(chapters);
-for(const word of ['Ctrl','Windows','LOCALAPPDATA','Мой сервер','SFTP','SSH'])assert.ok(!text.includes(word),word);
+for(const word of ['Ctrl','Windows','LOCALAPPDATA','SFTP'])assert.ok(!text.includes(word),word);
 assert.ok(chapters.every(c=>c.title&&c.text.length>0));
 console.log('PASS manual: '+chapters.length+' macOS chapters in sync with the Windows manual.');

@@ -222,6 +222,14 @@ export function validateConfig(config){
     const branch=String(config.branch??'').trim(),folder=String(config.path??'').trim().replace(/^\/+|\/+$/g,'').replaceAll('\\','/');
     if(branch.length>0&&!/^[A-Za-z0-9._/-]{1,100}$/.test(branch))fail('Недопустимое имя ветки.');
     if(folder.includes('..')||/[\u0000-\u001f?#]/.test(folder))fail('Недопустимая папка в репозитории.');
+  }else if(config.mode==='sftp'){
+    if(!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,252}$/.test(String(config.host??'').trim()))fail('Укажите адрес сервера, например 78.17.130.38.');
+    if(!Number.isInteger(config.port)||config.port<1||config.port>65535)fail('Порт должен быть числом от 1 до 65535.');
+    if(!/^[A-Za-z0-9_][A-Za-z0-9._-]{0,63}$/.test(String(config.user??'').trim()))fail('Укажите логин.');
+    const remote=String(config.remote??'').trim();
+    if(remote.length<1)fail('Укажите папку на сервере, например /home/user/sputnik.');
+    if(remote.includes('..')||remote.includes('"')||/[ -]/.test(remote))fail('Недопустимый путь к папке на сервере.');
+    if(config.enabled===true&&!config.fingerprint)fail('Подтвердите отпечаток ключа сервера: нажмите «Проверить подключение».');
   }else if(config.mode==='folder'){
     if(typeof config.folder!=='string'||config.folder.trim().length<1)fail('Выберите общую папку.');
   }else fail('Неизвестный способ синхронизации.');

@@ -12,6 +12,7 @@ function device(){
       case 'readData':return files.has(values)?structuredClone(files.get(values)):[];
       case 'writeData':files.set(values.name,structuredClone(values.value));return null;
       case 'syncFolderRead':return [...shared.entries()].filter(([key])=>key.startsWith(values.folder+'|')).map(([,value])=>structuredClone(value));
+      case 'sftp':if(values.op==='download')return [...shared.entries()].filter(([key])=>key.startsWith('sftp:'+values.host+'|')).map(([,value])=>structuredClone(value));shared.set('sftp:'+values.host+'|'+values.device,structuredClone(values.state));return null;
       case 'syncFolderWrite':shared.set(values.folder+'|'+values.device,structuredClone(values.state));return null;
       case 'syncBackup':backups.push(values.value);return null;
       case 'notesExport':return structuredClone(notes);
@@ -78,6 +79,14 @@ assert.deepEqual(B.notes.map(n=>n.Id).sort(),['n1','n2']);
 B.notes.splice(0,1);
 await B.run();await A.run();
 assert.deepEqual(A.notes.map(n=>n.Id),['n2']);
+
+// A server (SFTP) works like the folder: same snapshots, same merge.
+const S1=device(),S2=device();
+for(const d of [S1,S2])await writeConfig(d.call,'default',{enabled:true,mode:'sftp',host:'srv',port:22,user:'ivan',remote:'/r',fingerprint:'SHA256:x'},true);
+S1.files.set('tasks.json',[{id:'s1',title:'С сервера',done:false}]);
+await S1.run();await S2.run();
+assert.deepEqual(S2.files.get('tasks.json').map(t=>t.id),['s1']);
+assert.ok([...shared.keys()].every(key=>!key.startsWith('sftp:')||key.startsWith('sftp:srv|')));
 
 // A broken configuration stops the pass and is reported in the status.
 await writeConfig(A.call,'default',{enabled:true,mode:'github',repo:'broken'},false);

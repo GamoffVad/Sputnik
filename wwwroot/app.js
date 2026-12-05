@@ -694,21 +694,34 @@ function bindProfiles() {
   };
 }
 // ---- Synchronization (folder or GitHub), see components/sync-engine.js and sync-run.js
-let syncData=null, syncDraft=null, syncBusy=false, syncProfile='default', syncLastAuto=0, syncNote='';
+let syncData=null, syncDraft=null, syncBusy=false, syncProfile='default', syncLastAuto=0, syncNote='', syncProbe=null;
 async function loadSyncData() {
   syncProfile=await activeProfile(call);
   const [config,status,token]=await Promise.all([readConfig(call,syncProfile),readStatus(call,syncProfile),call('syncToken',{op:'has'})]);
-  syncData={config,status,token};
+  const ssh=await call('sftpKey').catch(()=>({exists:false,publicKey:''}));
+  syncData={config,status,token,ssh};
   syncDraft=null;
+  syncProbe=null;
   syncNote='';
 }
 function syncPage() {
   if(!syncData)return empty('Загружаю…');
-  const config=syncDraft??syncData.config, github=config.mode==='github';
-  let html='<p class="muted">Заметки, даты, задачи, напоминания и избранное совпадают на всех компьютерах, где включена синхронизация: через общую папку (iCloud Drive, Dropbox, сетевой диск) или приватный репозиторий GitHub. Заметки тоже синхронизируются: таблицы, списки и картинки из заметок Windows на Mac сохраняются, но редактируются как обычный текст. Подключение «Мой сервер» (SFTP) в macOS недоступно.</p>'+
+  const config=syncDraft??syncData.config, github=config.mode==='github', sftp=config.mode==='sftp';
+  let html='<p class="muted">Заметки, даты, задачи, напоминания и избранное совпадают на всех компьютерах, где включена синхронизация: через общую папку (iCloud Drive, Dropbox, сетевой диск) , свой SSH-сервер или приватный репозиторий GitHub. Заметки тоже синхронизируются: таблицы, списки и картинки из заметок Windows на Mac сохраняются, но редактируются как обычный текст. Можно хранить данные и на своём сервере с SSH («Мой сервер»).</p>'+
     '<form class="form" id="sync-form"><section class="toggles"><label><input type="checkbox" name="enabled"'+(config.enabled===true?' checked':'')+'>Синхронизация включена</label></section>'+
-    '<label>Способ<select name="mode"><option value="folder"'+(github?'':' selected')+'>Общая папка</option><option value="github"'+(github?' selected':'')+'>GitHub</option></select></label>';
-  if(github){
+    '<label>Способ<select name="mode"><option value="folder"'+(github?'':' selected')+'>Общая папка</option><option value="github"'+(github?' selected':'')+'>GitHub</option><option value="sftp"'+(sftp?' selected':'')+'>Мой сервер (SFTP)</option></select></label>';
+  if(sftp){
+    const trusted=config.fingerprint&&syncData.config.host===config.host&&syncData.config.port===config.port;
+    html+='<label>Адрес сервера<input name="host" maxlength="253" placeholder="78.17.130.38" value="'+escape(config.host??'')+'"></label>'+
+      '<label>Порт<input name="port" type="number" min="1" max="65535" value="'+escape(config.port??22)+'"></label>'+
+      '<label>Логин<input name="user" maxlength="64" value="'+escape(config.user??'')+'"></label>'+
+      '<label>Папка на сервере<input name="remote" maxlength="500" placeholder="/home/user/sputnik" value="'+escape(config.remote??'')+'"></label>'+
+      '<p class="muted">'+(trusted?'Отпечаток ключа сервера подтверждён: '+escape(config.fingerprint):'Отпечаток ключа сервера ещё не подтверждён.')+'</p>'+
+      (syncProbe?'<p class="muted" style="overflow-wrap:anywhere">Сервер показал отпечаток <b>'+escape(syncProbe.fingerprint)+'</b>. Сверьте его командой <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code> на сервере.</p><div class="actions">'+button('Доверять этому серверу','type="button" class="primary" data-sync-action="trust"')+'</div>':'')+
+      '<p class="muted">'+(syncData.ssh?.exists?'SSH-ключ создан на этом компьютере. Если сервер его ещё не знает, добавьте ключ кнопкой ниже.':'SSH-ключа ещё нет: он будет создан при добавлении на сервер.')+'</p>'+
+      '<label>Пароль сервера (нужен один раз, не сохраняется)<input name="password" type="password" autocomplete="off" maxlength="500"></label>'+
+      '<div class="actions">'+button('Проверить подключение','type="button" data-sync-action="test"')+button('Создать ключ и добавить на сервер','type="button" data-sync-action="install"')+'</div>';
+  } else if(github){
     html+='<label>Репозиторий<input name="repo" maxlength="201" placeholder="владелец/название" value="'+escape(config.repo??'')+'"></label>'+
       '<label>Ветка (необязательно)<input name="branch" maxlength="100" placeholder="main" value="'+escape(config.branch??'')+'"></label>'+
       '<label>Папка в репозитории (необязательно)<input name="path" maxlength="200" value="'+escape(config.path??'')+'"></label>'+
@@ -725,6 +738,10 @@ function syncPage() {
 function readSyncForm(form) {
   const field=name=>String(form.elements[name]?.value??'').trim();
   const enabled=form.elements.enabled.checked;
+  if(field('mode')==='sftp'){
+    const host=field('host'),port=Number(field('port')||22),saved=syncData.config;
+    return {enabled,mode:'sftp',host,port,user:field('user'),remote:field('remote'),fingerprint:saved.mode==='sftp'&&saved.host===host&&saved.port===port?saved.fingerprint??'':'',pub:syncData.ssh?.publicKey??'',secret:'',keySecret:'',folder:''};
+  }
   return field('mode')==='github'?{enabled,mode:'github',repo:field('repo'),branch:field('branch'),path:field('path'),folder:''}:{enabled,mode:'folder',folder:field('folder')};
 }
 async function saveSync(form) {
@@ -762,8 +779,41 @@ async function syncAction(kind,form) {
       return;
     }
     if(kind==='forget'){syncData.token=await call('syncToken',{op:'clear'});syncDraft=readSyncForm(form);render();return;}
+    if(kind==='trust'){
+      const found=syncProbe;
+      if(!found)return;
+      await call('sftpTrust',{host:found.host,port:found.port,fingerprint:found.fingerprint});
+      const values={...readSyncForm(form),fingerprint:found.fingerprint};
+      await writeConfig(call,syncProfile,values,!sameLocation(syncData.config,values));
+      syncData.config=values;syncDraft=null;syncProbe=null;syncNote='Сервер подтверждён.';render();return;
+    }
+    if(kind==='install'){
+      const values=await saveSync(form);
+      if(!values.fingerprint)throw new Error('Сначала подтвердите отпечаток ключа сервера: нажмите «Проверить подключение».');
+      validateConfig({...values,enabled:false});
+      setSyncNote('Добавляю ключ на сервер…');
+      const added=await call('sftpInstallKey',{host:values.host,port:values.port,user:values.user,password:String(form.elements.password?.value??'')});
+      syncData.ssh={exists:true,publicKey:added.publicKey};
+      await writeConfig(call,syncProfile,{...values,pub:added.publicKey},false);
+      syncData.config={...values,pub:added.publicKey};
+      syncNote='Ключ добавлен на сервер. Теперь можно проверить подключение и включить синхронизацию.';
+      render();return;
+    }
     if(kind==='test'){
       const values=await saveSync(form);
+      if(values.mode==='sftp'){
+        validateConfig({...values,enabled:false});
+        if(!values.fingerprint){
+          setSyncNote('Запрашиваю отпечаток ключа сервера…');
+          const probe=await call('sftpProbe',{host:values.host,port:values.port});
+          syncProbe={host:values.host,port:values.port,fingerprint:probe.fingerprint};
+          syncNote='Подтвердите сервер, если отпечаток совпадает.';
+          render();return;
+        }
+        setSyncNote('Проверка подключения…');
+        setSyncNote(await call('sftp',{op:'test',host:values.host,port:values.port,user:values.user,remote:values.remote}));
+        return;
+      }
       setSyncNote('Проверка подключения…');
       setSyncNote(await call('syncGitHub',{op:'test',repo:values.repo,branch:values.branch,path:values.path}));
       return;
