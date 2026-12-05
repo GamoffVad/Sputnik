@@ -292,6 +292,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
             stickyNotes = MacStickyNotes(dataDirectory: store.dataDirectory)
+            stickyNotes?.onRemind = { [weak self] title, due, noteId in self?.addNoteReminder(title: title, due: due, noteId: noteId) }
             let registry = MacHotkeys(sections: Self.sections.map(\.id)) { [weak self] in self?.openSection($0) }
             registry.restore(hotkeyBindings())
             hotkeys = registry
@@ -1157,6 +1158,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func snoozeChosen(_ item: NSMenuItem) {
         guard let id = reminderNoticeID, let command = item.representedObject as? String else { return }
         resolveReminder(id, command: command)
+    }
+
+    /// A reminder made from a sticky note's menu; "noteId" links it to the note like in the Windows app.
+    private func addNoteReminder(title: String, due: Double, noteId: String) {
+        guard let store else { return }
+        var workspace = store.readWorkspace()
+        var rows = workspace["reminders"] as? [[String: Any]] ?? []
+        rows.append(["id": UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(), "title": title, "due": due,
+                     "repeat": "none", "done": false, "noteId": noteId])
+        workspace["reminders"] = rows
+        do { try store.writeWorkspace(workspace) } catch { showMessage(error.localizedDescription); return }
+        publish(["reminders": rows])
+        showMessage("Напоминание создано.")
     }
 
     private func resolveReminder(_ id: String, command: String) {

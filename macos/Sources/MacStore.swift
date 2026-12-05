@@ -56,8 +56,12 @@ final class MacStore {
 
     func readFeature(_ name: String) throws -> Any {
         guard Self.allowedFeature(name) else { throw MacError("Недопустимое имя файла данных.") }
-        guard let data = try? Data(contentsOf: dataDirectory.appendingPathComponent(name)),
-              let value = try? JSONSerialization.jsonObject(with: data) else { return [Any]() }
+        let url = dataDirectory.appendingPathComponent(name)
+        guard let data = try? Data(contentsOf: url) else { return [Any]() }
+        guard let value = try? JSONSerialization.jsonObject(with: data) else {
+            Self.keepCorruptCopy(of: url)
+            return [Any]()
+        }
         return value
     }
 
@@ -175,7 +179,18 @@ final class MacStore {
 
     private func read(_ url: URL) -> [String: Any]? {
         guard let data = try? Data(contentsOf: url) else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        guard let value = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            Self.keepCorruptCopy(of: url)
+            return nil
+        }
+        return value
+    }
+
+    /// A file that cannot be read is not deleted or silently replaced: a copy ".corrupt" is kept next to it (once).
+    nonisolated static func keepCorruptCopy(of url: URL) {
+        let copy = url.appendingPathExtension("corrupt")
+        guard !FileManager.default.fileExists(atPath: copy.path) else { return }
+        try? FileManager.default.copyItem(at: url, to: copy)
     }
 
     private func write(_ value: [String: Any], to path: URL) throws {

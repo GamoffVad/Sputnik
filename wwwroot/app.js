@@ -997,7 +997,7 @@ function modelSettings() {
       <option value="custom" ${provider==='custom'?'selected':''}>Другой провайдер</option>
     </select></label>
     <label>Базовый URL<input name="url" type="url" placeholder="http://localhost:11434/v1" value="${escape(model.url)}" required></label>
-    <label>API-ключ<input name="key" type="password" autocomplete="off" placeholder="${model.hasKey?'Ключ сохранён':'Введите ключ, если нужен'}"></label>
+    <label>API-ключ<input name="key" type="password" autocomplete="off" placeholder="${model.hasKey?'Ключ сохранён'+(model.keyTail?' (••••'+escape(model.keyTail)+')':''):'Введите ключ, если нужен'}"></label>
     <div class="toggles"><label><input name="clearKey" type="checkbox">Удалить сохранённый ключ</label></div>
     <div class="field model-picker" data-picker-field>
       <span id="model-label">ID модели</span>
@@ -1652,7 +1652,7 @@ function bindModelSettings() {
     if(address)key.value='';
     address=next;
     clearKey.checked=false;
-    key.placeholder=address===model.url&&model.hasKey?'Ключ сохранён':'Введите ключ, если нужен';
+    key.placeholder=address===model.url&&model.hasKey?'Ключ сохранён'+(model.keyTail?' (••••'+model.keyTail+')':''):'Введите ключ, если нужен';
     manualModel.value='';
     choose();
     $('#model-status',form).textContent='';

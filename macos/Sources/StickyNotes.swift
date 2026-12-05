@@ -119,6 +119,7 @@ final class MacStickyNotes {
     private let saveQueue = DispatchQueue(label: "com.gamoffvad.sputnik.sticky-notes")
 
     var isVisible: Bool { cards.values.contains { $0.window.isVisible } }
+    var onRemind: ((String, Double, String) -> Void)?
 
     init(dataDirectory: URL) {
         location = dataDirectory.appendingPathComponent("sticky-notes.json")
@@ -160,6 +161,9 @@ final class MacStickyNotes {
     private func loadRecords() -> Bool {
         if let stored = try? Data(contentsOf: location) {
             records = (try? JSONDecoder().decode([StickyRecord].self, from: stored)) ?? []
+            if records.isEmpty, !stored.isEmpty, (try? JSONDecoder().decode([StickyRecord].self, from: stored)) == nil {
+                MacStore.keepCorruptCopy(of: location)
+            }
         } else {
             records = []
         }
@@ -351,6 +355,7 @@ final class MacStickyNotes {
         }
         card.didEdit = { [weak self] in self?.saveSoon() }
         card.shareChannels = { [sharingSettings] in StickyShareChannel.load(from: sharingSettings) }
+        card.remind = { [weak self] title, due, noteId in self?.onRemind?(title, due, noteId) }
         card.create = { [weak self, weak card] in
             guard let self, let card else { return }
             let second = newRecord()
@@ -457,6 +462,9 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var controls: [SputnikButton] = []
     private var pin: SputnikButton?
     private var share: SputnikButton?
+    private var reminderButton: SputnikButton?
+    /// Creates a reminder (title, due time in Unix milliseconds) linked to this note.
+    var remind: ((String, Double, String) -> Void)?
     private var sharingPicker: NSSharingServicePicker?
     private lazy var card = paletteCard(palette)
 
@@ -541,6 +549,8 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         let pinButton = button("pin", "Закрепить поверх окон") { [weak self] in self?.togglePin() }
         pin = pinButton
+        let bell = button("bell", "Напомнить о заметке") { [weak self] in self?.remindNote() }
+        reminderButton = bell
         let copy = button("doc.on.doc", "Скопировать заметку") { [weak self] in self?.copyNote() }
         let shareButton = button("square.and.arrow.up", "Поделиться заметкой") { [weak self] in self?.shareNote() }
         share = shareButton
@@ -549,7 +559,7 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
             self?.window.orderOut(nil)
             self?.didEdit?()
         }
-        let actions = NSStackView(views: [add, heading, stamp, color, pinButton, copy, shareButton, remove, hide])
+        let actions = NSStackView(views: [add, heading, stamp, color, pinButton, bell, copy, shareButton, remove, hide])
         actions.spacing = 3
         actions.alignment = .centerY
         embed(actions, in: header, inset: NSEdgeInsets(top: 4, left: 7, bottom: 4, right: 7))
@@ -698,6 +708,31 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
         if let rich = contents.rtfd(from: full, documentAttributes: [.documentType: NSAttributedString.DocumentType.rtfd]) {
             board.setData(rich, forType: .rtfd)
         }
+    }
+
+    private func remindNote() {
+        guard let reminderButton else { return }
+        guard !shareText().isEmpty else { NSSound.beep(); return }
+        let now = Date()
+        let calendar = Calendar.current
+        var choices: [(String, Date)] = [("Через 15 минут", now.addingTimeInterval(900)), ("Через час", now.addingTimeInterval(3_600)),
+                                         ("Через 3 часа", now.addingTimeInterval(10_800))]
+        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+           let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: tomorrow) { choices.append(("Завтра в 9:00", morning)) }
+        let menu = NSMenu()
+        for (title, due) in choices {
+            let item = NSMenuItem(title: title, action: #selector(pickReminder(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = NSNumber(value: (due.timeIntervalSince1970 * 1_000).rounded())
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: reminderButton.bounds.minY), in: reminderButton)
+    }
+
+    @objc private func pickReminder(_ sender: NSMenuItem) {
+        guard let due = (sender.representedObject as? NSNumber)?.doubleValue else { return }
+        let first = shareText().split(whereSeparator: \.isNewline).first.map(String.init) ?? "Заметка"
+        remind?(String(first.trimmingCharacters(in: .whitespaces).prefix(120)), due, NoteConvert.key(record))
     }
 
     private func shareNote() {

@@ -110,7 +110,8 @@ enum MacBridge {
             try open(kind: values["kind"] as? String ?? "", target: values["target"] as? String ?? "")
         case "getModel":
             let saved = store.readSettings("model.json")
-            return ["url": saved["url"] ?? "", "model": saved["model"] ?? "", "hasKey": readKey() != nil]
+            let key = readKey()
+            return ["url": saved["url"] ?? "", "model": saved["model"] ?? "", "hasKey": key != nil, "keyTail": key.map { String($0.suffix(4)) } ?? ""]
         case "saveModel":
             let settings = try model(values, store: store)
             try writeKey(settings.key)
