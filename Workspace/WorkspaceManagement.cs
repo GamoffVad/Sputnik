@@ -7,8 +7,11 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class ManageScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    public override void Show(string id) => ShowManage();
+
+
     private void ShowManage()
     {
         var page = PageFields("Управление", titleSize: 18);
@@ -51,7 +54,7 @@ public partial class MainWindow
         }
         var start = new CheckBox { Content = Content("Автозапуск", "При входе в Windows", "M8 1V8 M4 3A6 6 0 1 0 12 3"),
             IsChecked = App.AutoStartEnabled(), Margin = new Thickness(0, 0, 0, 8) };
-        start.SetResourceReference(StyleProperty, "SputnikSettingsToggle");
+        start.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
         AutomationProperties.SetName(start, "Запускать питомца при входе в Windows");
         start.Click += (_, _) =>
         {
@@ -72,7 +75,7 @@ public partial class MainWindow
             page.Children.Add(button);
         }
         Navigation("Горячие клавиши", "Быстрый доступ к функциям", "M1 3H15V13H1Z M4 6H4.1 M7 6H7.1 M10 6H10.1 M13 6H13.1 M4 9H4.1 M7 9H7.1 M10 9H10.1 M13 9H13.1 M5 11H11", ShowHotkeys);
-        Navigation("Импорт и экспорт", "Заметки, настройки, напоминания", "M3 1H10L14 5V15H3Z M10 1V5H14 M5 10H11 M9 8L11 10 9 12", ShowDataFiles);
+        Navigation("Импорт и экспорт", "Заметки, настройки, напоминания", "M3 1H10L14 5V15H3Z M10 1V5H14 M5 10H11 M9 8L11 10 9 12", () => Host.Screen<DataFilesScreen>().Show(""));
         var hint = Text("Изменения сохраняются автоматически", "Muted", 11);
         hint.Margin = new Thickness(2, 2, 0, 0);
         page.Children.Add(hint);

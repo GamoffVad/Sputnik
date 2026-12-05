@@ -8,8 +8,11 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class NotesListScreen(IWorkspaceHost host) : ToolScreen(host)
 {
+    public override void Show(string id) => ShowNotesList();
+
+
     private void ShowNotesList()
     {
         Desktop?.FlushNotes();
@@ -63,7 +66,7 @@ public partial class MainWindow
         root.Children.Add(scroll);
         void Render()
         {
-            var all = StickyNotes.Load(data);
+            var all = StickyNotes.Load(DataDirectory);
             var notes = all.Where(note => StickyNotes.Text(note).IndexOf(search.Text, StringComparison.CurrentCultureIgnoreCase) >= 0).ToArray();
             list.Children.Clear();
             prompt.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -139,8 +142,8 @@ public partial class MainWindow
         }
         void Activated(object? sender, EventArgs args) => Refresh();
         search.TextChanged += (_, _) => { Render(); scroll.ScrollToTop(); };
-        root.Loaded += (_, _) => { if (Desktop is { } app) app.NotesChanged += Refresh; this.Activated += Activated; };
-        root.Unloaded += (_, _) => { if (Desktop is { } app) app.NotesChanged -= Refresh; this.Activated -= Activated; };
+        root.Loaded += (_, _) => { if (Desktop is { } app) app.NotesChanged += Refresh; Host.Owner.Activated += Activated; };
+        root.Unloaded += (_, _) => { if (Desktop is { } app) app.NotesChanged -= Refresh; Host.Owner.Activated -= Activated; };
         Render();
     }
 }

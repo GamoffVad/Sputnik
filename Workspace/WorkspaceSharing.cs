@@ -6,11 +6,14 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class SharingScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    public override void Show(string id) => ShowSharing();
+
+
     private void ShowSharing()
     {
-        var channels = new NoteSharing(data).Load();
+        var channels = new NoteSharing(DataDirectory).Load();
         var add = WorkspaceUi.IconButton("Добавить канал", "M8 2V14 M2 8H14", true);
         add.Click += (_, _) => EditShareChannel(null);
         var page = PageFields("Каналы отправки", add, 18);
@@ -67,7 +70,7 @@ public partial class MainWindow
 
     private void EditShareChannel(NoteSharing.Channel? existing)
     {
-        editing = true;
+        Host.BeginEditor();
         var root = Page(existing is null ? "Добавить канал" : "Изменить канал", Button("Назад", () => OpenSection("sharing")), 18);
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -91,7 +94,7 @@ public partial class MainWindow
         footer.Children.Add(status);
         void SaveChannel(bool remove)
         {
-            var sharing = new NoteSharing(data);
+            var sharing = new NoteSharing(DataDirectory);
             var latest = sharing.Load().ToList();
             int index = existing is null ? -1 : latest.IndexOf(existing);
             if (remove) { if (index >= 0) latest.RemoveAt(index); }

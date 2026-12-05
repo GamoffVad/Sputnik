@@ -13,10 +13,6 @@ public partial class MainWindow : Window
     private readonly string data = App.DataDirectory;
     private readonly HttpClient http = ModelClient.CreateHttpClient();
     private WorkspaceStore Files => new(data);
-    private string Store => Files.WorkspacePath;
-    private string Pending => Files.PreviewDirectory;
-    private string Pets => Files.PetsDirectory;
-    private string Favicons => Files.FaviconsDirectory;
     private string section = "";
     private readonly WorkspaceScreens screens;
 
@@ -55,6 +51,14 @@ public partial class MainWindow : Window
 
     private void HidePanel(object sender, RoutedEventArgs e) => Hide();
 
+    internal void EditReminder(JsonObject? existing, string? noteId = null) => screens.Get<RemindersScreen>().EditReminder(existing, noteId);
+
+    internal void RefreshFavoriteList() => screens.Get<FavoritesScreen>().RefreshFavoriteList();
+
+    internal void RefreshPlaybackControls() => screens.Get<MotionsScreen>().RefreshPlaybackControls();
+
+    internal void SaveShufflePreference(bool enabled) => screens.Get<MotionsScreen>().SaveShufflePreference(enabled);
+
     internal Task<string> SendChat(string text) => screens.Get<ChatScreen>().SendChat(text);
 
     internal void RefreshChatHistory(JsonArray history, bool animate = true) => screens.Get<ChatScreen>().RefreshChatHistory(history, animate);
@@ -65,9 +69,7 @@ public partial class MainWindow : Window
         return dialog.ShowDialog(this) == true ? dialog.FileName : null;
     }
 
-    private static JsonNode? Read(string path) => WorkspaceStore.ReadJson(path);
 
-    private static void Save(string path, string content) => WorkspaceStore.SaveJson(path, content);
 
     internal static bool IsApplicationTarget(string path) => TargetLauncher.IsApplicationTarget(path);
 
@@ -82,4 +84,6 @@ public partial class MainWindow : Window
     private static (Uri, string?) ModelConnection(JsonNode? draft, JsonNode? saved) => ModelClient.ModelConnection(draft, saved);
 
     private Task<ModelCatalog> ListModels(JsonNode? draft) => screens.Get<ModelScreen>().ListModels(draft);
+
+    private Task<string> Send(JsonNode? draft, JsonArray messages, bool testing) => screens.Get<ModelScreen>().Send(draft, messages, testing);
 }

@@ -7,8 +7,20 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class ToolsScreen(IWorkspaceHost host) : ToolScreen(host)
 {
+    public override void Show(string id)
+    {
+        switch (id)
+        {
+            case "dates": ShowPersonalDates(); break;
+            case "calendar": ShowPersonalCalendar(); break;
+            case "notifications": ShowNotificationSettings(); break;
+            default: ShowTools(); break;
+        }
+    }
+
+
     private static readonly (string Id, string Title, string Detail)[] ToolPages =
     [
         ("note-list", "Все заметки", "Поиск, открытие и полное удаление"),
@@ -21,8 +33,6 @@ public partial class MainWindow
         ("sync", "Синхронизация", "Общая папка между компьютерами"),
         ("modules", "Модули", "Погода, ближайшие события и задачи")
     ];
-    private void NavigateTool(string id) { if (Desktop is { } app) app.ShowWorkspace(id); else OpenSection(id); }
-    private StackPanel ToolPage(string title) => PageFields(title, Button("Назад", () => NavigateTool("tools")), 19);
     private void ShowTools()
     {
         var page = PageFields("Инструменты", titleSize: 20);
@@ -32,15 +42,15 @@ public partial class MainWindow
     {
         var page = ToolPage("Дни рождения и даты");
         page.Children.Add(Button("Добавить дату", () => EditPersonalDate(null), true));
-        var dates = new PersonalDates(data).Load().OrderBy(item => item.Next(DateTime.Today)).ToArray();
+        var dates = new PersonalDates(DataDirectory).Load().OrderBy(item => item.Next(DateTime.Today)).ToArray();
         foreach (var date in dates)
             Entry(page, date.Name, date.Next(DateTime.Today).ToString("dd MMMM", CultureInfo.GetCultureInfo("ru-RU")) + (date.Year is { } year ? $" · с {year} г." : ""),
                 Button("Изменить", () => EditPersonalDate(date)));
         if (dates.Length == 0) page.Children.Add(Text("Добавьте день рождения, годовщину или другую ежегодную дату. Год указывать необязательно.", "Muted"));
     }
-    private void EditPersonalDate(PersonalDate? existing)
+    internal void EditPersonalDate(PersonalDate? existing)
     {
-        editing = true;
+        Host.BeginEditor();
         var page = PageFields(existing is null ? "Новая дата" : "Изменить дату", Button("Назад", ShowPersonalDates), 19);
         var name = Input("Имя или название", existing?.Name ?? "", 120);
         var kinds = new[] { "birthday", "anniversary", "date" };
@@ -64,14 +74,14 @@ public partial class MainWindow
             {
                 if (!int.TryParse(day.Text, out int d) || !int.TryParse(month.Text, out int m) ||
                     year.Text.Length > 0 && !int.TryParse(year.Text, out _) || !time.TryGetValue(out var t)) throw new InvalidOperationException("Проверьте день, месяц, год и время.");
-                new PersonalDates(data).Save(new(existing?.Id ?? Guid.NewGuid().ToString("N"), name.Text.Trim(), kinds[kind.SelectedIndex], m, d,
+                new PersonalDates(DataDirectory).Save(new(existing?.Id ?? Guid.NewGuid().ToString("N"), name.Text.Trim(), kinds[kind.SelectedIndex], m, d,
                     year.Text.Length == 0 ? null : int.Parse(year.Text), (int)t.TotalMinutes, leads.Where((_, i) => checks[i].IsChecked == true).Select(item => item.Item1).ToArray(), leap.SelectedIndex == 0 ? "feb28" : "mar1"));
                 ShowPersonalDates();
             }
             catch (Exception ex) { error.Text = ex.Message; }
         }, true), Button(existing is null ? "Отмена" : "Удалить", () =>
         {
-            if (existing is not null) new PersonalDates(data).Delete(existing.Id); ShowPersonalDates();
+            if (existing is not null) new PersonalDates(DataDirectory).Delete(existing.Id); ShowPersonalDates();
         })));
     }
     private DateTime calendarDay = DateTime.Today;
@@ -88,7 +98,7 @@ public partial class MainWindow
         DateTime start = calendarMode == "month" ? new DateTime(calendarDay.Year, calendarDay.Month, 1) : calendarMode == "week" ? calendarDay.AddDays(-((int)calendarDay.DayOfWeek + 6) % 7) : calendarDay;
         int count = calendarMode == "month" ? DateTime.DaysInMonth(start.Year, start.Month) : calendarMode == "week" ? 7 : 1;
         var reminders = (WorkspaceData()["reminders"] as JsonArray ?? new()).OfType<JsonObject>().Where(item => !ReminderScheduler.IsDone(item)).ToArray();
-        var dates = new PersonalDates(data).Load(); int total = 0;
+        var dates = new PersonalDates(DataDirectory).Load(); int total = 0;
         for (int i = 0; i < count; i++)
         {
             DateTime day = start.AddDays(i);
@@ -96,22 +106,22 @@ public partial class MainWindow
             var annual = dates.Where(item => item.InYear(day.Year) == day.Date).ToArray();
             if (due.Length + annual.Length == 0 && count > 1) continue;
             page.Children.Add(Text(day.ToString("dddd, dd MMMM", CultureInfo.GetCultureInfo("ru-RU")), "Accent", 13));
-            foreach (var item in due) Entry(page, Value(item, "title"), ReminderScheduler.AsLocalTime(ReminderScheduler.Due(item))?.ToString("HH:mm") ?? "", Button("Открыть", () => EditReminder(item)));
+            foreach (var item in due) Entry(page, Value(item, "title"), ReminderScheduler.AsLocalTime(ReminderScheduler.Due(item))?.ToString("HH:mm") ?? "", Button("Открыть", () => Host.Screen<RemindersScreen>().EditReminder(item)));
             foreach (var item in annual) Entry(page, item.Name, item.Kind == "birthday" ? "День рождения" : "Памятная дата", Button("Открыть", () => EditPersonalDate(item)));
             total += due.Length + annual.Length;
         }
         if (total == 0) page.Children.Add(Text("На выбранный период событий нет.", "Muted"));
-        page.Children.Add(Button("Добавить напоминание", () => EditReminder(new JsonObject { ["due"] = new DateTimeOffset(calendarDay.AddHours(9)).ToUnixTimeMilliseconds() })));
+        page.Children.Add(Button("Добавить напоминание", () => Host.Screen<RemindersScreen>().EditReminder(new JsonObject { ["due"] = new DateTimeOffset(calendarDay.AddHours(9)).ToUnixTimeMilliseconds() })));
     }
     private void ShowNotificationSettings()
     {
-        var page = ToolPage("Не беспокоить"); var settings = FeatureFiles.Object(data, "notification-settings.json");
+        var page = ToolPage("Не беспокоить"); var settings = FeatureFiles.Object(DataDirectory, "notification-settings.json");
         var manual = new CheckBox { Content = "Не беспокоить сейчас", IsChecked = settings["manual"]?.GetValue<bool>() == true && (settings["until"] is null || settings["until"]!.GetValue<long>() > DateTimeOffset.Now.ToUnixTimeMilliseconds()) };
         var duration = new ComboBox { ItemsSource = new[] { "До выключения вручную", "На 1 час", "На 2 часа" }, SelectedIndex = 0 };
         var schedule = new CheckBox { Content = "Тихие часы по расписанию", IsChecked = settings["schedule"]?.GetValue<bool>() == true };
         var start = new TimePicker { Value = TimeSpan.FromMinutes(settings["start"]?.GetValue<int>() ?? 1320) };
         var end = new TimePicker { Value = TimeSpan.FromMinutes(settings["end"]?.GetValue<int>() ?? 540) };
-        page.Children.Add(Text(NotificationSettings.IsQuiet(data, DateTimeOffset.Now) ? "Уведомления отложены до окончания тихих часов." : "Уведомления включены.", "Muted"));
+        page.Children.Add(Text(NotificationSettings.IsQuiet(DataDirectory, DateTimeOffset.Now) ? "Уведомления отложены до окончания тихих часов." : "Уведомления включены.", "Muted"));
         page.Children.Add(manual); Field(page, "Продолжительность", duration); page.Children.Add(schedule);
         Row(page, Labeled("С", start), Labeled("До", end));
         var labels = new[] { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
@@ -122,7 +132,7 @@ public partial class MainWindow
         page.Children.Add(Button("Сохранить", () =>
         {
             if (!start.TryGetValue(out var s) || !end.TryGetValue(out var e)) { status.Text = "Проверьте время."; return; }
-            FeatureFiles.Write(data, "notification-settings.json", new JsonObject { ["manual"] = manual.IsChecked == true,
+            FeatureFiles.Write(DataDirectory, "notification-settings.json", new JsonObject { ["manual"] = manual.IsChecked == true,
                 ["until"] = duration.SelectedIndex == 0 ? null : JsonValue.Create(DateTimeOffset.Now.AddHours(duration.SelectedIndex).ToUnixTimeMilliseconds()),
                 ["schedule"] = schedule.IsChecked == true, ["start"] = (int)s.TotalMinutes, ["end"] = (int)e.TotalMinutes,
                 ["days"] = new JsonArray(Enumerable.Range(0, 7).Where(i => days[i].IsChecked == true).Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()) });

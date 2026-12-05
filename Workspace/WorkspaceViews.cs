@@ -9,11 +9,7 @@ namespace Sputnik;
 public partial class MainWindow
 {
     private bool editing;
-    private Action? motionRefresh;
-    internal void RefreshPlaybackControls() => motionRefresh?.Invoke();
-    internal void SaveShufflePreference(bool enabled) => UpdateWorkspace(current => current["shuffleMotions"] = enabled);
 
-    private JsonObject WorkspaceData() => Files.LoadWorkspace();
 
     private void UpdateWorkspace(Action<JsonObject> update, bool refreshPet = false)
     {
@@ -104,7 +100,6 @@ public partial class MainWindow
 
     private void OpenNativeSection(string value)
     {
-        motionRefresh = null;
         editing = false;
         screens.Open(value);
     }

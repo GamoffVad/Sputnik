@@ -27,7 +27,7 @@ internal sealed class ModelScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 
     internal Task<ModelCatalog> ListModels(JsonNode? draft) => ModelClient.ListModelsAsync(Host.Http, Settings, draft);
 
-    private Task<string> Send(JsonNode? draft, JsonArray messages, bool testing) =>
+    internal Task<string> Send(JsonNode? draft, JsonArray messages, bool testing) =>
         ModelClient.SendAsync(Host.Http, Settings, draft, messages, testing);
 
     private void ShowModel()

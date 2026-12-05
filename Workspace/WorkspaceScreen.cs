@@ -25,6 +25,13 @@ internal interface IWorkspaceHost
     Window Owner { get; }
     Dispatcher Dispatcher { get; }
     void HideWindow();
+    void BeginEditor();
+    string CurrentSection { get; }
+    void InvalidateFrame();
+    bool IsEditing { get; }
+    object? PanelContent { get; }
+    bool IsWindowVisible { get; }
+    string? Choose(string filter);
     void OpenSection(string id);
     T Screen<T>() where T : class, IWorkspaceScreen;
     void UpdateWorkspace(Action<JsonObject> update, bool refreshPet = false);
@@ -40,6 +47,11 @@ internal abstract class WorkspaceScreen(IWorkspaceHost host) : IWorkspaceScreen
 {
     protected IWorkspaceHost Host { get; } = host;
     protected string DataDirectory => Host.DataDirectory;
+    protected string Store => Host.Files.WorkspacePath;
+    protected string Pending => Host.Files.PreviewDirectory;
+    protected string Pets => Host.Files.PetsDirectory;
+    protected string Favicons => Host.Files.FaviconsDirectory;
+    protected string? Choose(string filter) => Host.Choose(filter);
     protected Dispatcher Dispatcher => Host.Dispatcher;
 
     public abstract void Show(string id);
@@ -54,6 +66,13 @@ internal abstract class WorkspaceScreen(IWorkspaceHost host) : IWorkspaceScreen
     protected StackPanel Editor(string title) => Host.Editor(title);
     protected Button Button(string label, Action action, bool primary = false) => Host.Button(label, action, primary);
     protected Button AsyncButton(string label, Func<Task> action, bool primary = false) => Host.AsyncButton(label, action, primary);
+}
+
+/// <summary>Base for the pages reached from the Tools index.</summary>
+internal abstract class ToolScreen(IWorkspaceHost host) : WorkspaceScreen(host)
+{
+    protected void NavigateTool(string id) { if (WorkspaceControls.Desktop is { } app) app.ShowWorkspace(id); else OpenSection(id); }
+    protected StackPanel ToolPage(string title) => PageFields(title, Button("Назад", () => NavigateTool("tools")), 19);
 }
 
 /// <summary>Adapter for a section that is still built by a MainWindow method.</summary>

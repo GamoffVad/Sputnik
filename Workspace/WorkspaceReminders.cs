@@ -8,7 +8,7 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
     private const string ReminderCheckIcon = "M2 8L6 12L15 3";
     private const string ReminderEditIcon = "M2 14L3 10L11 2L14 5L6 13Z M9 4L12 7";
@@ -34,6 +34,8 @@ public partial class MainWindow
         ("daily", "Каждый день"), ("weekly", "Каждую неделю"), ("custom", "Свой интервал"),
     ];
 
+    public override void Show(string id) => ShowReminders();
+
     private void ShowReminders()
     {
         var page = PageFields("Напоминания", ReminderAction("Добавить напоминание", "M8 2V14 M2 8H14", () => EditReminder(null), true), 18);
@@ -58,7 +60,7 @@ public partial class MainWindow
 
     internal void EditReminder(JsonObject? existing, string? noteId = null)
     {
-        editing = true;
+        Host.BeginEditor();
         bool isSaved = existing?["id"] is not null;
         var actions = new StackPanel { Orientation = Orientation.Horizontal };
         var root = Page(isSaved ? "Напоминание" : "Новое напоминание", actions, 17);

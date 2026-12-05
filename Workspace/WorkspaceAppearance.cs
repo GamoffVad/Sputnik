@@ -6,8 +6,11 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    public override void Show(string id) => ShowAppearance();
+
+
     private void ShowAppearance()
     {
         var state = WorkspaceData();
@@ -115,7 +118,7 @@ public partial class MainWindow
             void ShowSize()
             {
                 label.Text = $"{entry.Label} · {slider.Value:0}{entry.Unit}";
-                Frame.InvalidateVisual();
+                Host.InvalidateFrame();
             }
             ShowSize();
             slider.ValueChanged += (_, _) => { ShowSize(); PreviewSpheres(); };
@@ -207,7 +210,7 @@ public partial class MainWindow
             }, true);
             previewing = false;
             OpenSection("theme");
-        }), IconAction("Импорт и экспорт", "M3 1H10L14 5V15H3Z M10 1V5H14 M5 10H11 M8 7V13", ShowDataFiles)));
+        }), IconAction("Импорт и экспорт", "M3 1H10L14 5V15H3Z M10 1V5H14 M5 10H11 M8 7V13", () => Host.Screen<DataFilesScreen>().Show(""))));
         footer.Children.Add(Text("Изменения сохраняются автоматически", "Muted", 11));
         footer.Children.Add(status);
     }
