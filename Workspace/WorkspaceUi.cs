@@ -12,7 +12,7 @@ namespace Sputnik;
 
 internal static class WorkspaceUi
 {
-    internal const string SendIcon = "M14.5 1.5L7 9 M14.5 1.5L10 14.5L7 9L1.5 6Z";
+    internal const string SendIcon = "M8 13V3 M3.5 7.5L8 3L12.5 7.5";
     internal const string ExpandIcon = "M9 1H15V7 M15 1L8 8 M6 3H2V14H13V10";
 
     internal static Button IconButton(string label, string geometry, bool primary = false)
