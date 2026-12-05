@@ -28,6 +28,45 @@ struct SputnikPalette {
     }
 }
 
+/// Corner handle of the section windows: drag to resize (the size is remembered per section, like in the Windows app).
+@MainActor
+final class ResizeGrip: NSView {
+    var minimum = CGSize(width: 340, height: 300)
+    var finished: (() -> Void)?
+    private var start = NSPoint.zero
+    private var startFrame = NSRect.zero
+    var tint: NSColor = .white { didSet { needsDisplay = true } }
+
+    override func mouseDown(with event: NSEvent) {
+        start = NSEvent.mouseLocation
+        startFrame = window?.frame ?? .zero
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let window else { return }
+        let now = NSEvent.mouseLocation
+        let visible = window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        let width = min(max(minimum.width, startFrame.width + now.x - start.x), max(minimum.width, visible.maxX - startFrame.minX))
+        let height = min(max(minimum.height, startFrame.height - (now.y - start.y)), max(minimum.height, startFrame.maxY - visible.minY))
+        window.setFrame(NSRect(x: startFrame.minX, y: startFrame.maxY - height, width: width, height: height), display: true)
+    }
+
+    override func mouseUp(with event: NSEvent) { finished?() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        tint.withAlphaComponent(0.45).setStroke()
+        let path = NSBezierPath()
+        path.lineWidth = 1.2
+        for offset in [4.0, 8.0, 12.0] {
+            path.move(to: NSPoint(x: bounds.maxX - offset, y: bounds.minY + 3))
+            path.line(to: NSPoint(x: bounds.maxX - 3, y: bounds.minY + offset))
+        }
+        path.stroke()
+    }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+}
+
 @MainActor
 final class SputnikPanel: NSPanel {
     private let keyable: Bool

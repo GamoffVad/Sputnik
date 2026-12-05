@@ -66,6 +66,8 @@ enum MacBridge {
         case "notesApply":
             guard let list = values["notes"] as? [[String: Any]], list.count <= 1000 else { throw MacError("Некорректные заметки.") }
             try app.applySyncedNotes(list, replace: values["replace"] as? Bool ?? false)
+        case "sectionShown":
+            if let id = payload as? String { app.sectionShown(id) }
         case "settingsTab":
             if let id = payload as? String, AppDelegate.settingsTabs.contains(id) { AppDelegate.settingsLast = id }
         case "createNote":

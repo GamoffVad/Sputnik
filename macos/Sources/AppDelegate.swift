@@ -22,7 +22,7 @@ struct SputnikMain {
 }
 
 @MainActor
-private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     private(set) var section: String
     var ready = false
     let panel: SputnikPanel
@@ -33,6 +33,9 @@ private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessag
     private let glass = NSVisualEffectView()
     private let closeButton: SputnikButton
     private weak var app: AppDelegate?
+    private let grip = ResizeGrip()
+    /// Called when the user finishes resizing the window: (section, size).
+    var sizeChanged: ((String, CGSize) -> Void)?
 
     init(section: String, url: URL, size: CGSize, palette: SputnikPalette, app: AppDelegate) {
         self.section = section
@@ -88,8 +91,40 @@ private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessag
             web.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -1),
             web.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -1)
         ])
+        grip.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(grip)
+        NSLayoutConstraint.activate([
+            grip.trailingAnchor.constraint(equalTo: card.trailingAnchor),
+            grip.bottomAnchor.constraint(equalTo: card.bottomAnchor),
+            grip.widthAnchor.constraint(equalToConstant: 18),
+            grip.heightAnchor.constraint(equalToConstant: 18)
+        ])
+        grip.finished = { [weak self] in self?.reportSize() }
+        panel.minSize = grip.minimum
+        panel.styleMask.insert(.resizable)
+        panel.delegate = self
         updatePalette(palette, font: nil)
         web.configuration.userContentController.add(self, name: "sputnik")
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) { reportSize() }
+
+    private func reportSize() { sizeChanged?(section, panel.frame.size) }
+
+    /// The page switched to another section by itself (a settings tab): follow it and use the size remembered for it.
+    func adopt(_ section: String, size: CGSize?) {
+        guard self.section != section else { return }
+        self.section = section
+        panel.title = AppDelegate.title(for: section)
+        resize(to: size)
+    }
+
+    func resize(to size: CGSize?) {
+        guard let size, panel.frame.size != size else { return }
+        var frame = panel.frame
+        frame.origin.y = frame.maxY - size.height
+        frame.size = size
+        panel.setFrame(frame, display: true)
     }
 
     func updatePalette(_ palette: SputnikPalette, font: String?) {
@@ -101,6 +136,7 @@ private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessag
         card.layer?.backgroundColor = palette.surface.withAlphaComponent(enabled ? 1-transparency : 1).cgColor
         card.layer?.borderColor = palette.accent.withAlphaComponent(0.40).cgColor
         titleLabel.textColor = palette.accent
+        grip.tint = palette.ink
         titleLabel.font = font.flatMap { NSFont(name: $0, size: 13) } ?? .systemFont(ofSize: 13, weight: .semibold)
         closeButton.contentTintColor = palette.ink
         closeButton.hoverColor = palette.accent.withAlphaComponent(0.16)
@@ -589,8 +625,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ]
         let screen = pet.window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
         let strip: CGFloat = Self.settingsTabs.contains(section) ? 38 : 0
-        let size = CGSize(width: min(490, (screen?.width ?? 520)-24),
-                          height: min((heights[section] ?? 390) + strip, (screen?.height ?? 510)-24))
+        let fallback = CGSize(width: min(490, (screen?.width ?? 520)-24),
+                              height: min((heights[section] ?? 390) + strip, (screen?.height ?? 510)-24))
+        let size = savedSize(for: section, screen: screen) ?? fallback
         guard let browser = toolsPanel(section: section, size: size) else { return }
         if browser.panel.frame.size != size { browser.panel.setContentSize(size) }
         browser.showSection(section)
@@ -608,8 +645,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let panel = BrowserPanel(section: section, url: server.origin.appendingPathComponent("index.html"),
                                  size: size, palette: pet.palette, app: self)
         browser = panel
+        panel.sizeChanged = { [weak self] section, size in self?.rememberSize(size, for: section) }
         panel.start()
         return panel
+    }
+
+    // MARK: Remembered window sizes (one per section, window-sizes.json)
+
+    private func savedSize(for section: String, screen: CGRect?) -> CGSize? {
+        guard let store, let stored = store.readSettings("window-sizes.json")[section] as? [Double], stored.count == 2 else { return nil }
+        let limit = screen?.size ?? CGSize(width: 1_000, height: 800)
+        return CGSize(width: min(max(stored[0], 340), max(340, limit.width - 24)), height: min(max(stored[1], 300), max(300, limit.height - 24)))
+    }
+
+    private func rememberSize(_ size: CGSize, for section: String) {
+        guard let store, size.width >= 340, size.height >= 300 else { return }
+        var sizes = store.readSettings("window-sizes.json")
+        sizes[section] = [Double(size.width.rounded()), Double(size.height.rounded())]
+        try? store.writeSettings(sizes, name: "window-sizes.json")
+    }
+
+    /// The page opened another section on its own (a settings tab).
+    func sectionShown(_ section: String) {
+        guard Self.sections.contains(where: { $0.id == section }) || section == "sharing" else { return }
+        if Self.settingsTabs.contains(section) { Self.settingsLast = section }
+        let screen = pet?.window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        browser?.adopt(section, size: savedSize(for: section, screen: screen))
     }
 
     fileprivate func execute(_ action: String, payload: Any?, browser: BrowserPanel) async throws -> Any? {

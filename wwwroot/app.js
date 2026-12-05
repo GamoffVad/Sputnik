@@ -1208,6 +1208,7 @@ async function openSection(section) {
   noteEditing=false;
   desktopSection=section;
   route=section;
+  call('sectionShown',section).catch(()=>{});
   if(section==='model'||section==='theme') tab=section;
   try {
     if(section==='motion') {desktopMotions=await call('desktopMotions');desktopPlaybackState=(await call('desktopPlaybackState'))??desktopPlaybackState;}
