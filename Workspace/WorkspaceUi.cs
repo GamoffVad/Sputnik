@@ -55,10 +55,7 @@ internal static class WorkspaceUi
         hint.Opacity = .55;
     }
 
-    // The model's replies are set in a serif face (the app chrome stays sans), as in Claude's own apps.
-    internal static readonly FontFamily VoiceFont = new("Georgia, Cambria, Times New Roman");
-
-    internal static TextBox MessageText(string text, bool voice = false)
+    internal static TextBox MessageText(string text)
     {
         var field = new TextBox
         {
@@ -67,7 +64,6 @@ internal static class WorkspaceUi
             MinHeight = 0, FontSize = 14, VerticalContentAlignment = VerticalAlignment.Top,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled
         };
-        if (voice) field.FontFamily = VoiceFont;
         field.UseTheme(Control.ForegroundProperty, "Ink");
         return field;
     }

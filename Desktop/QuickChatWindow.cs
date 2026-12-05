@@ -179,9 +179,9 @@ internal sealed class QuickChatWindow : Window
 
     private void ShowAnswer(string answer)
     {
-        var text = WorkspaceUi.MessageText(answer, voice: true);
+        var text = WorkspaceUi.MessageText(answer);
         AutomationProperties.SetName(text, "Ответ модели");
-        var measure = new TextBlock { Text = answer, FontFamily = text.FontFamily, FontSize = text.FontSize, TextWrapping = TextWrapping.Wrap };
+        var measure = new TextBlock { Text = answer, FontFamily = FontFamily, FontSize = text.FontSize, TextWrapping = TextWrapping.Wrap };
         measure.Measure(new Size(DefaultWidth - 18, double.PositiveInfinity));
         var stack = new DockPanel { Margin = new Thickness(8, 4, 8, 6) };
         var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
