@@ -268,7 +268,7 @@ internal sealed partial class StickyNoteWindow : Window
                 }
                 if (message.HasFormatting && configured.Length > 0)
                 {
-                    var hint = new TextBlock { Text = "Выберите канал, затем вставьте текст с оформлением в сообщение (Ctrl+V).",
+                    var hint = new TextBlock { Text = "Текст подставится в сообщение. Версия с оформлением скопирована: Ctrl+V вставит её вместо простого текста.",
                         Width = 146, Margin = new Thickness(4, 2, 4, 5), TextWrapping = TextWrapping.Wrap, FontSize = 11 };
                     hint.UseTheme(TextBlock.ForegroundProperty, "Muted");
                     sharePanel.Children.Add(hint);

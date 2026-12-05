@@ -64,11 +64,11 @@ internal sealed class NoteSharing(string directory)
     public static void Open(Channel channel, NoteShareMessage message)
     {
         if (string.IsNullOrWhiteSpace(message.Text)) throw new InvalidOperationException("Добавьте текст в заметку.");
-        var (target, fallback) = Targets(channel, message.HasFormatting ? "" : message.Text.Trim());
+        // The plain text always goes into the link, so the message is filled in whatever the messenger does with the clipboard.
+        var (target, fallback) = Targets(channel, message.Text.Trim());
         if (message.HasFormatting)
         {
-            // MAX requires text for :share. Open its chat list for a rich paste instead.
-            if (CurrentTemplate(channel).Template == Max) target = "https://web.max.ru/";
+            // A formatted copy (Telegram tags, HTML) is also placed on the clipboard: Ctrl+V in the message replaces the plain text.
             try { System.Windows.Clipboard.SetDataObject(message.ClipboardData(), true); }
             catch (System.Runtime.InteropServices.ExternalException error)
             {
