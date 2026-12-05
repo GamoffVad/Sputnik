@@ -254,11 +254,18 @@ internal sealed partial class StickyNoteWindow : Window
             menu.IsOpen = false;
             deleteMenu.IsOpen = false;
             var configured = channels();
-            var message = new NoteShareMessage(editor.Document);
+            var message = CurrentShareMessage();
             int page = 0;
             void DrawChannels()
             {
                 sharePanel.Children.Clear();
+                if (!editor.Selection.IsEmpty)
+                {
+                    var scope = new TextBlock { Text = "Выделенный фрагмент", Width = 146, Margin = new Thickness(4, 2, 4, 4), FontSize = 11,
+                        FontWeight = FontWeights.SemiBold };
+                    scope.UseTheme(TextBlock.ForegroundProperty, "Muted");
+                    sharePanel.Children.Add(scope);
+                }
                 if (message.HasFormatting && configured.Length > 0)
                 {
                     var hint = new TextBlock { Text = "Выберите канал, затем вставьте текст с оформлением в сообщение (Ctrl+V).",
@@ -273,9 +280,7 @@ internal sealed partial class StickyNoteWindow : Window
                     sharePanel.Children.Add(Button(label, label, () =>
                     {
                         shareMenu.IsOpen = false;
-                        try { NoteSharing.Open(channel, message); }
-                        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or UriFormatException)
-                        { MessageBox.Show(this, error.Message, "Поделиться заметкой"); }
+                        ShareMessage(channel, message);
                     }, 150));
                 }
                 if (configured.Length > 4)
@@ -529,6 +534,13 @@ internal sealed partial class StickyNoteWindow : Window
             editor.Focus();
             e.Handled = true;
         };
+        channelSource = channels;
+        openSharingSettings = sharingSettings;
+        remindAction = remind;
+        setNoteColor = id => { color = id; ApplyColor(); saveColor(id); };
+        currentNoteColor = () => color;
+        rulingToggle = ruling;
+        AttachContextMenu();
         autosave.Tick += (_, _) => Flush();
         Loaded += (_, _) => editor.Focus();
         Closing += (_, _) => { menu.IsOpen = shareMenu.IsOpen = deleteMenu.IsOpen = sizeMenu.IsOpen = false; Flush(); };

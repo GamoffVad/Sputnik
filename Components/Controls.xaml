@@ -75,6 +75,82 @@
     </Setter>
   </Style>
 
+  <!-- Right-click menus: themed surface, rounded items, submenus open to the right. -->
+  <Style x:Key="SputnikContextMenu" TargetType="{x:Type ContextMenu}">
+    <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
+    <Setter Property="HasDropShadow" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ContextMenu}">
+          <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeEdge}" BorderThickness="1"
+                  CornerRadius="9" Padding="4" Margin="0,0,10,10">
+            <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity=".25"/></Border.Effect>
+            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Resources>
+    <Style TargetType="{x:Type Separator}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type Separator}">
+            <Rectangle Height="1" Margin="8,4" Fill="{DynamicResource ThemeLine}"/>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type MenuItem}">
+      <Setter Property="Foreground" Value="{DynamicResource ThemeInk}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="{x:Type MenuItem}">
+            <Grid SnapsToDevicePixels="True">
+              <Border x:Name="Face" CornerRadius="6" Margin="1" Padding="8,6,8,6" Background="Transparent">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="14"/>
+                  </Grid.ColumnDefinitions>
+                  <ContentPresenter x:Name="IconHost" ContentSource="Icon" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                  <Path x:Name="Tick" Data="M1 5L4.5 8.5 10 1.5" Stroke="{DynamicResource ThemeAccent}" StrokeThickness="1.8"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
+                  <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="22,0,0,0" FontSize="11.5"
+                             Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
+                  <Path x:Name="Arrow" Grid.Column="3" Data="M0 0L4 4 0 8" Stroke="{DynamicResource ThemeMuted}" StrokeThickness="1.4"
+                        StrokeStartLineCap="Round" StrokeEndLineCap="Round" HorizontalAlignment="Right" VerticalAlignment="Center"
+                        Visibility="Collapsed"/>
+                </Grid>
+              </Border>
+              <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="-4" VerticalOffset="-5" Focusable="False"
+                     AllowsTransparency="True" PopupAnimation="None" IsOpen="{TemplateBinding IsSubmenuOpen}">
+                <Border Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeEdge}" BorderThickness="1"
+                        CornerRadius="9" Padding="4" Margin="0,0,10,10">
+                  <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Opacity=".25"/></Border.Effect>
+                  <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Cycle"/>
+                </Border>
+              </Popup>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="HasItems" Value="True"><Setter TargetName="Arrow" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsChecked" Value="True"><Setter TargetName="Tick" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="Icon" Value="{x:Null}"><Setter TargetName="IconHost" Property="Visibility" Value="Collapsed"/></Trigger>
+              <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="Face" Property="Background" Value="{DynamicResource ThemeHover}"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    </Style.Resources>
+  </Style>
+
   <Style x:Key="SputnikIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Padding" Value="0"/>

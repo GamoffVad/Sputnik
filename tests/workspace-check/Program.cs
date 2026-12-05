@@ -67,6 +67,7 @@ partial class Check
             if (args.Contains("--pet-distribution-only")) { PetDistribution(window,data); return; }
             if (args.Contains("--photo-sharing-only")) { PhotoSharing(data); return; }
             if (args.Contains("--note-paste-only")) { NotePaste(data); return; }
+            if (args.Contains("--note-menu-only")) { NoteMenu(data); return; }
             if (args.Contains("--sphere-preview-only")) { SpherePreview(window, data, app); return; }
             if (args.Contains("--glass-icons-only")) { GlassIcons(window,data); return; }
             if (args.Contains("--clipping-only") || args.Any(a=>a.StartsWith("--interactive-")))

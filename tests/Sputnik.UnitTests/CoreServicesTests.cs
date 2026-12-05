@@ -19,6 +19,16 @@ public sealed class CoreServicesTests : IDisposable
             Directory.Delete(tempDir, true);
     }
 
+    [Fact]
+    public void ReadJson_KeepsCopyOfDamagedFileAndReturnsNull()
+    {
+        string path = Path.Combine(tempDir, "workspace.json");
+        File.WriteAllText(path, "{ \"favorites\": [");
+        Assert.Null(WorkspaceStore.ReadJson(path));
+        Assert.Single(Directory.GetFiles(tempDir, "workspace.json.corrupt-*"));
+        Assert.Equal("{ \"favorites\": [", File.ReadAllText(path));
+    }
+
     [Theory]
     [InlineData("localhost:5173", "http://localhost:5173")]
     [InlineData("127.0.0.1:8080/app", "http://127.0.0.1:8080/app")]

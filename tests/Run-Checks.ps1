@@ -20,7 +20,7 @@ try {
     Run-Dotnet run --project tests/application-icons-check/Check.csproj -c Release -- artifacts/application-icons-check/current
     Run-Dotnet run --project tests/favorites-notes-check/Check.csproj -c Release -- artifacts/favorites-notes-check/current
     Run-Dotnet run --project tests/workspace-check/Check.csproj -c Release -- --components
-    foreach ($mode in @('', '--appearance-only', '--notes-only', '--sphere-preview-only', '--glass-icons-only', '--clipping-only')) {
+    foreach ($mode in @('', '--appearance-only', '--notes-only', '--sphere-preview-only', '--glass-icons-only', '--clipping-only', '--note-paste-only', '--note-menu-only')) {
         Run-Dotnet run --no-build --project tests/workspace-check/Check.csproj -c Release -- $mode
     }
     Run-Dotnet run --project tests/fixed-area-check/Check.csproj -c Release

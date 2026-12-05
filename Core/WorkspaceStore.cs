@@ -13,8 +13,19 @@ internal sealed class WorkspaceStore(string directory)
     internal string PetsDirectory => Path.Combine(directory, "pets");
     internal string FaviconsDirectory => Path.Combine(directory, "site-icons");
 
-    internal static JsonNode? ReadJson(string path) =>
-        File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) : null;
+    // A damaged file (power loss, manual edit) must not stop the app at start: keep a copy for recovery and start empty.
+    internal static JsonNode? ReadJson(string path)
+    {
+        if (!File.Exists(path)) return null;
+        try { return JsonNode.Parse(File.ReadAllText(path)); }
+        catch (System.Text.Json.JsonException)
+        {
+            try { File.Copy(path, path + ".corrupt-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return null;
+        }
+    }
 
     internal static void SaveJson(string path, string content)
     {

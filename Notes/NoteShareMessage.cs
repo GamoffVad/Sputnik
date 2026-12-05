@@ -17,13 +17,24 @@ internal sealed class NoteShareMessage
     public string Text => text.ToString();
     public bool HasFormatting { get; private set; }
 
-    public NoteShareMessage(FlowDocument document) => WriteBlocks(document.Blocks);
+    // Only the part of the note inside this range is shared; null means the whole document.
+    private readonly TextRange? selection;
+
+    public NoteShareMessage(FlowDocument document, TextRange? selection = null)
+    {
+        this.selection = selection is { IsEmpty: false } ? selection : null;
+        WriteBlocks(document.Blocks);
+    }
+
+    private bool Overlaps(TextElement element) => selection is null ||
+        (element.ContentStart.CompareTo(selection.End) < 0 && element.ContentEnd.CompareTo(selection.Start) > 0);
 
     private void WriteBlocks(BlockCollection blocks, string indent = "")
     {
         bool first = true;
         foreach (Block block in blocks)
         {
+            if (!Overlaps(block)) continue;
             if (!first) text.Append('\n');
             first = false;
             switch (block)
@@ -42,9 +53,12 @@ internal sealed class NoteShareMessage
                     bool numbered = list.MarkerStyle == TextMarkerStyle.Decimal;
                     int index = list.StartIndex;
                     html.Append(numbered ? $"<ol start=\"{index}\">" : "<ul>");
+                    bool firstItem = true;
                     foreach (var item in list.ListItems)
                     {
-                        if (item != list.ListItems.FirstListItem) text.Append('\n');
+                        if (!Overlaps(item)) { index++; continue; }
+                        if (!firstItem) text.Append('\n');
+                        firstItem = false;
                         text.Append(indent).Append(numbered ? $"{index++}. " : "• ");
                         html.Append("<li>");
                         WriteBlocks(item.Blocks, indent + "  ");
@@ -56,7 +70,7 @@ internal sealed class NoteShareMessage
                     HasFormatting = true;
                     html.Append("<table>");
                     bool firstRow = true;
-                    foreach (var row in table.RowGroups.SelectMany(group => group.Rows))
+                    foreach (var row in table.RowGroups.SelectMany(group => group.Rows).Where(Overlaps))
                     {
                         if (!firstRow) text.Append('\n');
                         firstRow = false;
@@ -80,6 +94,9 @@ internal sealed class NoteShareMessage
     {
         foreach (Inline inline in inlines)
         {
+            if (!Overlaps(inline) && inline is not LineBreak) continue;
+            if (inline is LineBreak && selection is not null &&
+                (inline.ElementStart.CompareTo(selection.Start) < 0 || inline.ElementEnd.CompareTo(selection.End) > 0)) continue;
             bool under = underline || inline.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Underline) == true;
             bool crossed = strike || inline.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Strikethrough) == true;
             switch (inline)
@@ -97,7 +114,8 @@ internal sealed class NoteShareMessage
                     html.Append(marker);
                     break;
                 case Run run when run.Text.Length > 0:
-                    string value = run.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+                    string value = ClippedText(run).Replace("\r\n", "\n").Replace('\r', '\n');
+                    if (value.Length == 0) break;
                     string fragment = WebUtility.HtmlEncode(value).Replace("\n", "<br>");
                     var styles = new List<string>();
                     void Apply(bool enabled, string tag, string telegram)
@@ -121,6 +139,14 @@ internal sealed class NoteShareMessage
                     break;
             }
         }
+    }
+
+    private string ClippedText(Run run)
+    {
+        if (selection is null) return run.Text;
+        var start = run.ContentStart.CompareTo(selection.Start) < 0 ? selection.Start : run.ContentStart;
+        var end = run.ContentEnd.CompareTo(selection.End) > 0 ? selection.End : run.ContentEnd;
+        return start.CompareTo(end) >= 0 ? "" : new TextRange(start, end).Text;
     }
 
     public DataObject ClipboardData()
