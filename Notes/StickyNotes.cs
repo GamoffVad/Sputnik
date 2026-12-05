@@ -258,6 +258,13 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         if (sync) { DataTransfer.SyncFor(path); Changed?.Invoke(); }
     }
 
+    // Called at startup so the stamp is the first launch with this feature, not the first time notes are opened.
+    internal static void EnsureCreationTimes(string directory)
+    {
+        try { StampMissingCreation(Load(directory), Path.Combine(directory, "notes.json")); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+
     // Notes made before creation times were recorded get the time of the first launch that knows about the field.
     private static List<Note> StampMissingCreation(List<Note> loaded, string file)
     {

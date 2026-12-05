@@ -88,6 +88,7 @@ public partial class App : Application
         new ChatHistory(DataDirectory).Load();
         DataTransfer.SyncAll(DataDirectory);
         RefreshWindowMaterial();
+        StickyNotes.EnsureCreationTimes(DataDirectory);
         pet = new DesktopPetWindow(ShowWorkspace, ExitApp);
         pet.UpdateFromStore();
         pet.Show();
