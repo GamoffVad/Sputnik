@@ -14,16 +14,16 @@ public partial class MainWindow : Window
     private readonly HttpClient http = ModelClient.CreateHttpClient();
     private WorkspaceStore Files => new(data);
     private string Store => Files.WorkspacePath;
-    private string Settings => Files.ModelSettingsPath;
     private string Pending => Files.PreviewDirectory;
     private string Pets => Files.PetsDirectory;
     private string Favicons => Files.FaviconsDirectory;
     private string section = "";
-    private bool sending;
+    private readonly WorkspaceScreens screens;
 
     public MainWindow()
     {
         InitializeComponent();
+        screens = CreateScreens();
         RoundedWindow.Apply(this, Frame);
         Closed += (_, _) => http.Dispose();
         PreviewKeyDown += (_, e) =>
@@ -55,39 +55,9 @@ public partial class MainWindow : Window
 
     private void HidePanel(object sender, RoutedEventArgs e) => Hide();
 
-    internal async Task<string> SendChat(string text)
-    {
-        if (text.Length is < 1 or > 10000) throw new InvalidOperationException("Введите сообщение длиной до 10 000 символов.");
-        if (sending) throw new InvalidOperationException("Дождитесь ответа на предыдущее сообщение.");
-        sending = true;
-        chatSendState?.Invoke();
-        try
-        {
-            var chats = new ChatHistory(data);
-            string chatId = chats.Active()?["id"]?.ToString() ?? chats.Create();
-            JsonArray history = AppendChatMessage(chatId, "user", text)!;
-            string reply = await Send(null, new JsonArray(history.Skip(Math.Max(0, history.Count - 40)).Select(message =>
-            {
-                string content = message?["content"]?.ToString() ?? "";
-                return (JsonNode)new JsonObject { ["role"] = message?["role"]?.ToString(), ["content"] = content.Length > 20000 ? content[..20000] : content };
-            }).ToArray()), false);
-            AppendChatMessage(chatId, "assistant", reply);
-            return reply;
-        }
-        finally { sending = false; chatSendState?.Invoke(); }
-    }
+    internal Task<string> SendChat(string text) => screens.Get<ChatScreen>().SendChat(text);
 
-    private JsonArray? AppendChatMessage(string id, string role, string text)
-    {
-        var chats = new ChatHistory(data);
-        var messages = chats.Append(id, role, text);
-        if (messages is not null && chats.Active()?["id"]?.ToString() == id && displayedChat == id)
-        {
-            if (chatTitle is not null) chatTitle.Text = Value(chats.Active(), "title", "Новый чат");
-            RefreshChatHistory(messages);
-        }
-        return messages;
-    }
+    internal void RefreshChatHistory(JsonArray history, bool animate = true) => screens.Get<ChatScreen>().RefreshChatHistory(history, animate);
 
     private string? Choose(string filter)
     {
@@ -107,12 +77,9 @@ public partial class MainWindow : Window
 
     private static string WebsiteAddress(string address) => TargetLauncher.WebsiteAddress(address);
 
-    private void SaveModel(JsonNode payload) => ModelClient.SaveModel(Settings, payload);
+    private void SaveModel(JsonNode payload) => screens.Get<ModelScreen>().SaveModel(payload);
 
     private static (Uri, string?) ModelConnection(JsonNode? draft, JsonNode? saved) => ModelClient.ModelConnection(draft, saved);
 
-    private Task<ModelCatalog> ListModels(JsonNode? draft) => ModelClient.ListModelsAsync(http, Settings, draft);
-
-    private Task<string> Send(JsonNode? draft, JsonArray messages, bool testing) =>
-        ModelClient.SendAsync(http, Settings, draft, messages, testing);
+    private Task<ModelCatalog> ListModels(JsonNode? draft) => screens.Get<ModelScreen>().ListModels(draft);
 }

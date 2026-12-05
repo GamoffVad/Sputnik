@@ -6,7 +6,7 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed class ModelScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
     private static readonly (string Name, string Url)[] Providers =
     [
@@ -19,9 +19,20 @@ public partial class MainWindow
         ("LM Studio (локально)", "http://localhost:1234/v1")
     ];
 
+    private string Settings => Host.Files.ModelSettingsPath;
+
+    public override void Show(string id) => ShowModel();
+
+    internal void SaveModel(JsonNode payload) => ModelClient.SaveModel(Settings, payload);
+
+    internal Task<ModelCatalog> ListModels(JsonNode? draft) => ModelClient.ListModelsAsync(Host.Http, Settings, draft);
+
+    private Task<string> Send(JsonNode? draft, JsonArray messages, bool testing) =>
+        ModelClient.SendAsync(Host.Http, Settings, draft, messages, testing);
+
     private void ShowModel()
     {
-        var saved = Read(Settings);
+        var saved = WorkspaceStore.ReadJson(Settings);
         var fields = PageFields("Модель и API");
         var provider = new ComboBox { MaxDropDownHeight = 375,
             ItemsSource = Providers.Select(item => item.Name).Append("Другой провайдер").ToArray() };
@@ -111,7 +122,7 @@ public partial class MainWindow
                 SaveModel(Draft());
                 key.Clear();
                 clear.IsChecked = false;
-                Hide();
+                Host.HideWindow();
             }
             catch (Exception error) { status.Text = error.Message; }
         }, true)));

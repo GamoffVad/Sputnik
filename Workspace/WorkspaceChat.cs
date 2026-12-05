@@ -9,12 +9,70 @@ using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
-public partial class MainWindow
+internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
     private readonly Dictionary<string, string> chatDrafts = new();
+    private StackPanel? chatHistory;
+    private ScrollViewer? chatScroll;
+    private Action? chatSendState;
+    private TextBlock? chatTitle;
+    private string? displayedChat;
+    private readonly List<(string Role, string Content)> renderedMessages = [];
+    private bool sending;
+
+    internal StackPanel? HistoryPanel => chatHistory;
+
+    public override void Show(string id) => ShowChat();
+
+    public override void Hide() => ResetView();
+
+    private void ResetView()
+    {
+        chatHistory = null;
+        chatScroll = null;
+        chatSendState = null;
+        chatTitle = null;
+        displayedChat = null;
+        renderedMessages.Clear();
+    }
+
+    internal async Task<string> SendChat(string text)
+    {
+        if (text.Length is < 1 or > 10000) throw new InvalidOperationException("Введите сообщение длиной до 10 000 символов.");
+        if (sending) throw new InvalidOperationException("Дождитесь ответа на предыдущее сообщение.");
+        sending = true;
+        chatSendState?.Invoke();
+        try
+        {
+            var chats = new ChatHistory(DataDirectory);
+            string chatId = chats.Active()?["id"]?.ToString() ?? chats.Create();
+            JsonArray history = AppendChatMessage(chatId, "user", text)!;
+            string reply = await ModelClient.SendAsync(Host.Http, Host.Files.ModelSettingsPath, null, new JsonArray(history.Skip(Math.Max(0, history.Count - 40)).Select(message =>
+            {
+                string content = message?["content"]?.ToString() ?? "";
+                return (JsonNode)new JsonObject { ["role"] = message?["role"]?.ToString(), ["content"] = content.Length > 20000 ? content[..20000] : content };
+            }).ToArray()), false);
+            AppendChatMessage(chatId, "assistant", reply);
+            return reply;
+        }
+        finally { sending = false; chatSendState?.Invoke(); }
+    }
+
+    private JsonArray? AppendChatMessage(string id, string role, string text)
+    {
+        var chats = new ChatHistory(DataDirectory);
+        var messages = chats.Append(id, role, text);
+        if (messages is not null && chats.Active()?["id"]?.ToString() == id && displayedChat == id)
+        {
+            if (chatTitle is not null) chatTitle.Text = Value(chats.Active(), "title", "Новый чат");
+            RefreshChatHistory(messages);
+        }
+        return messages;
+    }
+
     private void ShowChat()
     {
-        var chats = new ChatHistory(data);
+        var chats = new ChatHistory(DataDirectory);
         var active = chats.Active();
         if (active is null) { chats.Create(); active = chats.Active()!; }
         displayedChat = active["id"]!.ToString();
@@ -128,7 +186,7 @@ public partial class MainWindow
         RefreshChatHistory(active["messages"]!.AsArray(), false);
     }
 
-    private void RefreshChatHistory(JsonArray history, bool animate = true)
+    internal void RefreshChatHistory(JsonArray history, bool animate = true)
     {
         if (chatHistory is null) return;
         var messages = history.Skip(Math.Max(0, history.Count - 200))

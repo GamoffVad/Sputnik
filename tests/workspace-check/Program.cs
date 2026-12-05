@@ -61,6 +61,12 @@ partial class Check
         if(args.Any(a=>a.StartsWith("--interactive-"))) { window.ShowInTaskbar=true; window.Title="Спутник — проверка оформления"; }
         typeof(Sputnik.MainWindow).GetField("data", Flags)!.SetValue(window, data);
         object Call(string method, params object[] args) => typeof(Sputnik.MainWindow).GetMethod(method, Flags)!.Invoke(window,args)!;
+        object ChatPanel()
+        {
+            var screens = typeof(Sputnik.MainWindow).GetField("screens", Flags)!.GetValue(window)!;
+            var chat = screens.GetType().GetMethod("Get", Flags)!.MakeGenericMethod(typeof(Sputnik.MainWindow).Assembly.GetType("Sputnik.ChatScreen")!).Invoke(screens, null)!;
+            return chat.GetType().GetProperty("HistoryPanel", Flags)!.GetValue(chat)!;
+        }
         try
         {
             window.Show();
@@ -244,7 +250,7 @@ partial class Check
             if (submit.IsEnabled || !input.AcceptsReturn || input.MaxHeight != 96) throw new Exception("Composer defaults failed");
             input.Text = "Первая строка\nВторая строка";
             if (!submit.IsEnabled) throw new Exception("Send not enabled for draft");
-            var panel = (StackPanel)typeof(Sputnik.MainWindow).GetField("chatHistory",Flags)!.GetValue(window)!;
+            var panel = (StackPanel)ChatPanel();
             var first = panel.Children[0];
             history.Add(new JsonObject { ["role"]="assistant",["content"]="Новое сообщение" });
             Call("RefreshChatHistory",history,false);

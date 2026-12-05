@@ -12,12 +12,6 @@ public partial class MainWindow
     private Action? motionRefresh;
     internal void RefreshPlaybackControls() => motionRefresh?.Invoke();
     internal void SaveShufflePreference(bool enabled) => UpdateWorkspace(current => current["shuffleMotions"] = enabled);
-    private StackPanel? chatHistory;
-    private ScrollViewer? chatScroll;
-    private Action? chatSendState;
-    private TextBlock? chatTitle;
-    private string? displayedChat;
-    private readonly List<(string Role, string Content)> renderedMessages = [];
 
     private JsonObject WorkspaceData() => Files.LoadWorkspace();
 
@@ -112,34 +106,6 @@ public partial class MainWindow
     {
         motionRefresh = null;
         editing = false;
-        chatHistory = null;
-        chatScroll = null;
-        chatSendState = null;
-        chatTitle = null;
-        displayedChat = null;
-        renderedMessages.Clear();
-        switch (value)
-        {
-            case "model": ShowModel(); break;
-            case "chat": ShowChat(); break;
-            case "motion": ShowMotions(); break;
-            case "pets": ShowPets(); break;
-            case "favorites": ShowFavorites(); break;
-            case "theme": ShowAppearance(); break;
-            case "manage": ShowManage(); break;
-            case "sharing": ShowSharing(); break;
-            case "reminders": ShowReminders(); break;
-            case "tools": ShowTools(); break;
-            case "note-list": ShowNotesList(); break;
-            case "dates": ShowPersonalDates(); break;
-            case "calendar": ShowPersonalCalendar(); break;
-            case "notifications": ShowNotificationSettings(); break;
-            case "commands": ShowCommands(); break;
-            case "focus": ShowFocus(); break;
-            case "profiles": ShowProfiles(); break;
-            case "sync": ShowSync(); break;
-            case "modules": ShowModules(); break;
-            default: ShowChat(); break;
-        }
+        screens.Open(value);
     }
 }
