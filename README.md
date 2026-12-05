@@ -81,3 +81,4 @@ dotnet test tests/Sputnik.UnitTests/Sputnik.UnitTests.csproj -c Release
 - [Промпт подготовки и обработки анимаций питомцев](PET-ANIMATION-PROMPT.md)
 - [Референсы, палитры и планы анимаций каждого питомца](PET/README.md)
 - [Лицензии значков Lucide и Feather](wwwroot/assets/LUCIDE-LICENSE.txt)
+- [Тесты и CI: список проверок, векторы форматов](tests/README.md). Быстрая проверка: `dotnet test tests/Sputnik.UnitTests/Sputnik.UnitTests.csproj -c Release`.

@@ -1,0 +1,2427 @@
+{
+  "version": 1,
+  "description": "Language-neutral .pet manifest validation vectors. Each case is a zip with manifest.json plus PNG files. files maps zip entry name to [width,height] of an RGBA PNG to synthesise. archive (optional) carries archive-level mutations: omitManifest, duplicateManifest, manifestPadBytes (extra bytes of JSON whitespace appended). expect is valid or invalid; strictErrorType=false means the exact error class is not asserted. Rules: SPEC.md, section .pet format; reference: Pets/PetPackages.cs.",
+  "reservedIds": [
+    "klyaksa"
+  ],
+  "cases": [
+    {
+      "name": "minimal-v1",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 1,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "v2-with-viewport",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "viewport": {
+              "x": -1,
+              "y": -1,
+              "width": 4,
+              "height": 4
+            }
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "v3-with-neutral",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 3,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ],
+        "neutral": {
+          "file": "neutral.png",
+          "blendFrames": 2,
+          "viewport": {
+            "x": 0,
+            "y": 0,
+            "width": 4,
+            "height": 4
+          }
+        }
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ],
+        "neutral.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "segmented-sheets",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "sheets": [
+              {
+                "file": "a.png",
+                "frames": 2
+              },
+              {
+                "file": "b.png",
+                "frames": 1
+              }
+            ]
+          }
+        ]
+      },
+      "files": {
+        "a.png": [
+          4,
+          2
+        ],
+        "b.png": [
+          4,
+          2
+        ]
+      },
+      "why": "frames per sheet sum to frameCount; each sheet is frameWidth*columns wide and ceil(frames/columns)*frameHeight tall"
+    },
+    {
+      "name": "nested-png-path-and-uppercase-extension",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "art/sheet_1.PNG",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "art/sheet_1.PNG": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "uppercase-hex-colour",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#aAbBcC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-49-chars",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "regex allows 1..49 chars"
+    },
+    {
+      "name": "display-scale-out-of-range-ignored",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ],
+        "displayScale": 9.0
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "out-of-range displayScale is silently dropped, not an error"
+    },
+    {
+      "name": "24-animations",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "a0",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a1",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a2",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a3",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a4",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a5",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a6",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a7",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a8",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a9",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a10",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a11",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a12",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a13",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a14",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a15",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a16",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a17",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a18",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a19",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a20",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a21",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a22",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a23",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "grid-boundaries",
+      "expect": "valid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 1,
+            "frameHeight": 1,
+            "columns": 64,
+            "frameCount": 64,
+            "fps": 60
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          64,
+          1
+        ]
+      }
+    },
+    {
+      "name": "schema-version-0",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 0,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "schema-version-4",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 4,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "schema-version-missing",
+      "expect": "invalid",
+      "manifest": {
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "v3-requires-neutral",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 3,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-uppercase",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "Unit-Pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-50-chars",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "field length cap is 50 but the id pattern caps at 49"
+    },
+    {
+      "name": "id-51-chars",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-leading-hyphen",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-path-separator",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "../pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-empty",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "id-reserved-bundled",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "klyaksa",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "ids of bundled pets (klyaksa) are reserved"
+    },
+    {
+      "name": "name-missing",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "name-61-chars",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "name-blank",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "   ",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "description-301-chars",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "theme-missing",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "theme-name-36-chars",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "tttttttttttttttttttttttttttttttttttt",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "colour-short-form",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#FFF",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "colour-no-hash",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "colour-not-hex",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#GGGGGG"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "animations-empty",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": []
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "animations-25",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "a0",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a1",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a2",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a3",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a4",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a5",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a6",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a7",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a8",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a9",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a10",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a11",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a12",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a13",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a14",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a15",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a16",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a17",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a18",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a19",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a20",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a21",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a22",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a23",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "a24",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "animations-duplicate-name",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          },
+          {
+            "name": "idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "animation names are unique, case-insensitive"
+    },
+    {
+      "name": "frame-width-0",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 0,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "frame-width-2049",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2049,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4098,
+          4
+        ]
+      }
+    },
+    {
+      "name": "columns-65",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 65,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          130,
+          2
+        ]
+      }
+    },
+    {
+      "name": "frame-count-481",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 481,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "fps-0",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 0
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "fps-61",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 61
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "frame-width-fractional",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2.5,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "not an integer; must be rejected (the Windows reader currently throws FormatException instead of InvalidDataException)",
+      "strictErrorType": false
+    },
+    {
+      "name": "png-size-mismatch-width",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          5,
+          4
+        ]
+      },
+      "why": "sheet must be exactly frameWidth*columns wide"
+    },
+    {
+      "name": "png-size-mismatch-height",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          2
+        ]
+      },
+      "why": "sheet must be ceil(frameCount/columns)*frameHeight tall"
+    },
+    {
+      "name": "path-traversal",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "../escape.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "../escape.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "path-traversal-nested",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "a/../../escape.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "a/../../escape.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "path-absolute",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "/etc/sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "/etc/sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "path-backslash",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "a\\sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "a\\sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "path-drive-letter",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "C:/sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "C:/sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "path-not-png",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.gif",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.gif": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "path-file-missing-in-archive",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {}
+    },
+    {
+      "name": "viewport-empty-width",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "viewport": {
+              "x": 0,
+              "y": 0,
+              "width": 0,
+              "height": 2
+            }
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "viewport-outside-frame",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "viewport": {
+              "x": 2,
+              "y": 0,
+              "width": 2,
+              "height": 2
+            }
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "x >= frameWidth: the viewport must intersect the frame"
+    },
+    {
+      "name": "viewport-coordinate-too-large",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "viewport": {
+              "x": 9000,
+              "y": 0,
+              "width": 2,
+              "height": 2
+            }
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "sheets-frame-sum-mismatch",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "sheets": [
+              {
+                "file": "a.png",
+                "frames": 1
+              },
+              {
+                "file": "b.png",
+                "frames": 1
+              }
+            ]
+          }
+        ]
+      },
+      "files": {
+        "a.png": [
+          4,
+          2
+        ],
+        "b.png": [
+          4,
+          2
+        ]
+      }
+    },
+    {
+      "name": "sheets-empty",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12,
+            "sheets": []
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "neutral-blend-frames-9",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 3,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ],
+        "neutral": {
+          "file": "neutral.png",
+          "blendFrames": 9
+        }
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ],
+        "neutral.png": [
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "name": "archive-no-manifest",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "archive": {
+        "omitManifest": true
+      }
+    },
+    {
+      "name": "archive-duplicate-entry",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "duplicate zip entry names are rejected",
+      "archive": {
+        "duplicateManifest": true
+      }
+    },
+    {
+      "name": "archive-manifest-over-64KiB",
+      "expect": "invalid",
+      "manifest": {
+        "schemaVersion": 2,
+        "id": "unit-pet",
+        "name": "Unit Pet",
+        "description": "d",
+        "theme": {
+          "name": "Unit",
+          "accent": "#AABBCC",
+          "surface": "#222222",
+          "background": "#111111"
+        },
+        "animations": [
+          {
+            "name": "Idle",
+            "file": "sheet.png",
+            "frameWidth": 2,
+            "frameHeight": 2,
+            "columns": 2,
+            "frameCount": 3,
+            "fps": 12
+          }
+        ]
+      },
+      "files": {
+        "sheet.png": [
+          4,
+          4
+        ]
+      },
+      "why": "manifest.json larger than 65536 bytes",
+      "archive": {
+        "manifestPadBytes": 70000
+      }
+    }
+  ]
+}

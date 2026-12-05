@@ -1,0 +1,597 @@
+{
+  "version": 1,
+  "description": "Language-neutral sticky-note content model round-trip vectors. blocks are written to a note document and read back; the result must equal expected (default: blocks). Block: kind text|code|list|table, inlines[], items[][] (list items / table cells, each a block array), numbered (lists), columns (tables). Inline: kind run|line|check|image, text, bold, italic, underline, strike, checked, mono, size, png (base64), width. Omitted booleans are false. Reference: Notes/StickyNoteContent.cs (BlockData, InlineData).",
+  "cases": [
+    {
+      "name": "plain-text",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "Hello"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty-paragraph",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": []
+        }
+      ]
+    },
+    {
+      "name": "inline-styles",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "a",
+              "bold": true
+            },
+            {
+              "kind": "run",
+              "text": "b",
+              "italic": true
+            },
+            {
+              "kind": "run",
+              "text": "c",
+              "underline": true
+            },
+            {
+              "kind": "run",
+              "text": "d",
+              "strike": true
+            },
+            {
+              "kind": "run",
+              "text": "e",
+              "bold": true,
+              "italic": true,
+              "underline": true,
+              "strike": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "line-break",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "one"
+            },
+            {
+              "kind": "line"
+            },
+            {
+              "kind": "run",
+              "text": "two"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "checkboxes",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "check",
+              "checked": true
+            },
+            {
+              "kind": "run",
+              "text": " done"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "check"
+            },
+            {
+              "kind": "run",
+              "text": " todo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "inline-mono",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "x "
+            },
+            {
+              "kind": "run",
+              "text": "code",
+              "mono": true
+            },
+            {
+              "kind": "run",
+              "text": " y"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "font-size",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "big",
+              "size": 22
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "font-size-clamped",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "huge",
+              "size": 100
+            },
+            {
+              "kind": "run",
+              "text": "tiny",
+              "size": 2
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "huge",
+              "size": 48
+            },
+            {
+              "kind": "run",
+              "text": "tiny",
+              "size": 8
+            }
+          ]
+        }
+      ],
+      "why": "run sizes are clamped to 8..48 on write"
+    },
+    {
+      "name": "bullet-list",
+      "blocks": [
+        {
+          "kind": "list",
+          "items": [
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "numbered-list-nested",
+      "blocks": [
+        {
+          "kind": "list",
+          "numbered": true,
+          "items": [
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "a"
+                  }
+                ]
+              },
+              {
+                "kind": "list",
+                "items": [
+                  [
+                    {
+                      "kind": "text",
+                      "inlines": [
+                        {
+                          "kind": "run",
+                          "text": "a1"
+                        }
+                      ]
+                    }
+                  ]
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "code-block",
+      "blocks": [
+        {
+          "kind": "code",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "let x = 1;"
+            },
+            {
+              "kind": "line"
+            },
+            {
+              "kind": "run",
+              "text": "let y = 2;"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "consecutive-code-blocks-merge",
+      "blocks": [
+        {
+          "kind": "code",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "a"
+            }
+          ]
+        },
+        {
+          "kind": "code",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "b"
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "code",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "a"
+            },
+            {
+              "kind": "line"
+            },
+            {
+              "kind": "run",
+              "text": "b"
+            }
+          ]
+        }
+      ],
+      "why": "adjacent code blocks read back as one block joined by a line inline"
+    },
+    {
+      "name": "table-2x2",
+      "blocks": [
+        {
+          "kind": "table",
+          "columns": 2,
+          "items": [
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "h1"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "h2"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "name": "table-empty-cell-normalised",
+      "blocks": [
+        {
+          "kind": "table",
+          "columns": 2,
+          "items": [
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "h1"
+                  }
+                ]
+              }
+            ],
+            [],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "table",
+          "columns": 2,
+          "items": [
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "h1"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": []
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "a"
+                  }
+                ]
+              }
+            ],
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "run",
+                    "text": "b"
+                  }
+                ]
+              }
+            ]
+          ]
+        }
+      ],
+      "why": "a cell with no blocks reads back as one empty text block"
+    },
+    {
+      "name": "image-custom-width",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "image",
+              "png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGM4MS3lPwgzwBgAYlALBUvAx+8AAAAASUVORK5CYII=",
+              "width": 40
+            }
+          ]
+        }
+      ],
+      "why": "png is base64 of the original bytes; the round trip must preserve them exactly"
+    },
+    {
+      "name": "image-default-width",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "image",
+              "png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGM4MS3lPwgzwBgAYlALBUvAx+8AAAAASUVORK5CYII="
+            }
+          ]
+        }
+      ],
+      "expected": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "image",
+              "png": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEUlEQVR4nGM4MS3lPwgzwBgAYlALBUvAx+8AAAAASUVORK5CYII=",
+              "width": 2
+            }
+          ]
+        }
+      ],
+      "why": "without width the reader reports the displayed width (a 2x2 image is shown at natural size)"
+    },
+    {
+      "name": "mixed-document",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "Title",
+              "bold": true,
+              "size": 22
+            }
+          ]
+        },
+        {
+          "kind": "list",
+          "items": [
+            [
+              {
+                "kind": "text",
+                "inlines": [
+                  {
+                    "kind": "check",
+                    "checked": true
+                  },
+                  {
+                    "kind": "run",
+                    "text": " item"
+                  }
+                ]
+              }
+            ]
+          ]
+        },
+        {
+          "kind": "code",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "x"
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "end"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unicode-text",
+      "blocks": [
+        {
+          "kind": "text",
+          "inlines": [
+            {
+              "kind": "run",
+              "text": "Привет, мир — é中😀"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
