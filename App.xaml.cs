@@ -344,7 +344,7 @@ public partial class App : Application
             else
             {
                 var state = FeatureFiles.Object(DataDirectory, "workspace.json");
-                state["shuffleMotions"] = enabled;
+                state[WorkspaceSettings.Keys.ShuffleMotions] = enabled;
                 FeatureFiles.Write(DataDirectory, "workspace.json", state);
                 DataTransfer.SyncFor(Path.Combine(DataDirectory, "workspace.json"));
             }
