@@ -228,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var reminderTimer: Timer?
+    private var syncTicks = 0
     private var dismissedReminders: [String: Double] = [:]
     private var reminderNotice: ReminderNoticePanel?
     private var reminderNoticeID: String?
@@ -1047,6 +1048,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func checkReminders() {
         tickFocus()
+        // Synchronization runs in the web page (sync-engine.js), so it can only tick while the Sputnik window is open.
+        syncTicks += 1
+        if syncTicks % 60 == 0 { browser?.web.evaluateJavaScript("window.__sputnikSync?.();", completionHandler: nil) }
         guard !quickBusy, browser?.panel.isVisible != true, reminderNotice == nil, let store,
               let rows = store.readWorkspace()["reminders"] as? [[String: Any]] else { return }
         let prefs = store.readSettings("notification-settings.json")

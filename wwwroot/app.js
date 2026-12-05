@@ -4,6 +4,8 @@ import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
 import {addTask,deleteTask,formatTemperature,parseCities,readWeather,sameCity,toggleTask,validCity,weatherDescription} from './components/modules.js';
 import {parseQuickCommand,previewText} from './components/quick-command.js';
+import {activeProfile,readConfig,readStatus,sameLocation,syncNow,writeConfig} from './components/sync-run.js';
+import {validateConfig} from './components/sync-engine.js';
 import {SNAPSHOT_FILES,createProfile,deleteProfile,loadProfiles,renameProfile,switchProfile} from './components/profiles.js';
 import {SNOOZE_CHOICES,applyAction,dueReminder,isQuiet,nextOccurrence,soundOn} from './components/reminder-rules.js';
 import {calendarEntries,calendarRange,shiftDay} from './components/calendar-days.js';
@@ -453,7 +455,7 @@ function openDateImport() {
   form.elements.list.focus();
 }
 let toolPage=null, calDay=new Date(), calMode='day', focusState=null, notifySettings={};
-const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['commands','Быстрые команды','Заметки, напоминания и таймер обычным текстом','message-circle'],['focus','Фокус','Рабочие интервалы и перерывы','timer'],['profiles','Профили','Отдельные заметки, избранное и сочетания клавиш','users'],['modules','Модули','Погода, ближайшие события и задачи','cloud-sun']];
+const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['commands','Быстрые команды','Заметки, напоминания и таймер обычным текстом','message-circle'],['focus','Фокус','Рабочие интервалы и перерывы','timer'],['profiles','Профили','Отдельные заметки, избранное и сочетания клавиш','users'],['modules','Модули','Погода, ближайшие события и задачи','cloud-sun'],['sync','Синхронизация','Общая папка или GitHub','cloud']];
 const weekdayNames=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 const dayInput=value=>value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0');
 async function loadToolData() {
@@ -466,13 +468,13 @@ async function openTool(name) {
   toolPage=name||null;
   if(toolPage==='notes'){toolPage=null;go('notes');return;}
   if(toolPage==='dates'){toolPage=null;go('dates');return;}
-  try {await loadToolData();if(toolPage==='profiles')await loadProfileData();if(toolPage==='modules')await loadModulesData();} catch(error){feedback(error.message);}
+  try {await loadToolData();if(toolPage==='profiles')await loadProfileData();if(toolPage==='modules')await loadModulesData();if(toolPage==='sync')await loadSyncData();} catch(error){feedback(error.message);}
   render();
   main.scrollTop=0;
 }
 function toolsPage() {
   if(!toolPage)return head('Инструменты')+'<div class="list">'+toolTiles.map(([key,title,detail,icon])=>'<button class="list-row" data-tool="'+key+'">'+glyph(icon)+'<span>'+escape(title)+'<small class="muted">'+escape(detail)+'</small></span></button>').join('')+'</div>';
-  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage,commands:commandsPage,profiles:profilesPage,modules:modulesPage};
+  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage,commands:commandsPage,profiles:profilesPage,modules:modulesPage,sync:syncPage};
   const titles=Object.fromEntries(toolTiles.map(([key,title])=>[key,title]));
   return head(titles[toolPage]??'Инструменты',iconAction('Назад','back','data-tool=""'))+(pages[toolPage]??(()=>''))();
 }
@@ -690,6 +692,104 @@ function bindProfiles() {
     } catch(error){feedback(error.message);}
   };
 }
+// ---- Synchronization (folder or GitHub), see components/sync-engine.js and sync-run.js
+let syncData=null, syncDraft=null, syncBusy=false, syncProfile='default', syncLastAuto=0, syncNote='';
+async function loadSyncData() {
+  syncProfile=await activeProfile(call);
+  const [config,status,token]=await Promise.all([readConfig(call,syncProfile),readStatus(call,syncProfile),call('syncToken',{op:'has'})]);
+  syncData={config,status,token};
+  syncDraft=null;
+  syncNote='';
+}
+function syncPage() {
+  if(!syncData)return empty('Загружаю…');
+  const config=syncDraft??syncData.config, github=config.mode==='github';
+  let html='<p class="muted">Даты, задачи, напоминания и избранное совпадают на всех компьютерах, где включена синхронизация: через общую папку (iCloud Drive, Dropbox, сетевой диск) или приватный репозиторий GitHub. Липкие заметки macOS пока не синхронизируются, заметки Windows сохраняются в общих данных без изменений. Подключение «Мой сервер» (SFTP) в macOS недоступно.</p>'+
+    '<form class="form" id="sync-form"><section class="toggles"><label><input type="checkbox" name="enabled"'+(config.enabled===true?' checked':'')+'>Синхронизация включена</label></section>'+
+    '<label>Способ<select name="mode"><option value="folder"'+(github?'':' selected')+'>Общая папка</option><option value="github"'+(github?' selected':'')+'>GitHub</option></select></label>';
+  if(github){
+    html+='<label>Репозиторий<input name="repo" maxlength="201" placeholder="владелец/название" value="'+escape(config.repo??'')+'"></label>'+
+      '<label>Ветка (необязательно)<input name="branch" maxlength="100" placeholder="main" value="'+escape(config.branch??'')+'"></label>'+
+      '<label>Папка в репозитории (необязательно)<input name="path" maxlength="200" value="'+escape(config.path??'')+'"></label>'+
+      '<label>Токен доступа GitHub<input name="token" type="password" autocomplete="off" maxlength="400" placeholder="'+(syncData.token?'Токен сохранён в Связке ключей':'Токен с правом Contents: Read and write')+'"></label>'+
+      '<div class="actions">'+button('Проверить подключение','type="button" data-sync-action="test"')+(syncData.token?button('Удалить токен','type="button" data-sync-action="forget"'):'')+'</div>';
+  } else {
+    html+='<label>Общая папка<input name="folder" maxlength="1000" placeholder="/Users/…/iCloud Drive/Спутник" value="'+escape(config.folder??'')+'"></label>'+
+      '<div class="actions">'+button('Выбрать папку…','type="button" data-sync-action="pick"')+'</div>';
+  }
+  html+='<div class="actions">'+button('Сохранить','class="primary" type="submit"')+button('Синхронизировать сейчас','type="button" data-sync-action="now"')+'</div></form>'+
+    '<p class="muted" id="sync-status" role="status" style="white-space:pre-line">'+escape(syncNote||syncData.status)+'</p>';
+  return html;
+}
+function readSyncForm(form) {
+  const field=name=>String(form.elements[name]?.value??'').trim();
+  const enabled=form.elements.enabled.checked;
+  return field('mode')==='github'?{enabled,mode:'github',repo:field('repo'),branch:field('branch'),path:field('path'),folder:''}:{enabled,mode:'folder',folder:field('folder')};
+}
+async function saveSync(form) {
+  const values=readSyncForm(form);
+  if(values.enabled)validateConfig(values);
+  const typed=String(form.elements.token?.value??'').trim();
+  if(values.mode==='github'&&typed){syncData.token=await call('syncToken',{op:'set',token:typed});form.elements.token.value='';}
+  if(values.enabled&&values.mode==='github'&&!syncData.token)throw new Error('Укажите токен доступа GitHub.');
+  await writeConfig(call,syncProfile,values,!sameLocation(syncData.config,values));
+  syncData.config=values;
+  syncDraft=null;
+  return values;
+}
+const setSyncNote=text=>{syncNote=text;const target=$('#sync-status',main);if(target)target.textContent=text;};
+async function performSync() {
+  if(syncBusy)return 'Синхронизация уже выполняется.';
+  syncBusy=true;
+  try {
+    const message=await syncNow({call,workspace:()=>state,applyWorkspace:async next=>{
+      state.favorites=next.favorites;
+      state.reminders=next.reminders;
+      await call('save',structuredClone(state));
+    }});
+    const [dates,tasks]=await Promise.all([call('readData','dates.json'),call('readData','tasks.json')]);
+    datesList=Array.isArray(dates)?dates:datesList;
+    tasksList=Array.isArray(tasks)?tasks:tasksList;
+    return message;
+  } finally {syncBusy=false;}
+}
+async function syncAction(kind,form) {
+  try {
+    if(kind==='pick'){
+      const picked=await call('syncPickFolder');
+      if(picked){syncDraft={...readSyncForm(form),folder:picked};render();}
+      return;
+    }
+    if(kind==='forget'){syncData.token=await call('syncToken',{op:'clear'});syncDraft=readSyncForm(form);render();return;}
+    if(kind==='test'){
+      const values=await saveSync(form);
+      setSyncNote('Проверка подключения…');
+      setSyncNote(await call('syncGitHub',{op:'test',repo:values.repo,branch:values.branch,path:values.path}));
+      return;
+    }
+    const values=await saveSync(form);
+    if(!values.enabled){setSyncNote('Синхронизация выключена. Включите её и сохраните настройки.');return;}
+    setSyncNote('Синхронизация…');
+    syncData.status=await performSync();
+    setSyncNote(syncData.status);
+  } catch(error){setSyncNote(error.message);feedback(error.message);}
+}
+function bindSync() {
+  const form=$('#sync-form',main);
+  if(!form)return;
+  form.elements.mode.onchange=()=>{syncDraft=readSyncForm(form);render();};
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try{await saveSync(form);setSyncNote('Настройки сохранены.');}catch(error){setSyncNote(error.message);feedback(error.message);}
+  };
+  form.querySelectorAll('[data-sync-action]').forEach(item=>{item.onclick=()=>syncAction(item.dataset.syncAction,form);});
+}
+// The native app calls this every minute while the Sputnik window is open; a pass runs at most every five minutes.
+window.__sputnikSync=()=>{
+  if(Date.now()-syncLastAuto<5*60000)return;
+  syncLastAuto=Date.now();
+  performSync().then(message=>{if(toolPage==='sync'&&syncData){syncData.status=message;setSyncNote(message);}}).catch(()=>{});
+};
 let modulesData={}, tasksList=[], weatherFound=[], weatherStatus='';
 async function loadModulesData() {
   const [modules,tasks]=await Promise.all([call('readData','modules.json'),call('readData','tasks.json')]);
@@ -1017,6 +1117,7 @@ function render() {
   bindCommands();
   bindProfiles();
   bindModules();
+  bindSync();
   draw($('#active-sprite'),activePet().animations[motion],true);
   for(const feed of main.querySelectorAll('.feed')) feed.scrollTop=feed.scrollHeight;
   showNotice();
@@ -1044,6 +1145,7 @@ function renderSection() {
   bindCommands();
   bindProfiles();
   bindModules();
+  bindSync();
   showNotice();
 }
 
@@ -1658,4 +1760,5 @@ try {
   const first=await call('ready');
   if(first) await openSection(first); else render();
   setInterval(()=>{showNotice();refreshFocus();},1000);
+  setTimeout(()=>window.__sputnikSync?.(),3000);
 } catch(error){main.textContent=error.message;}

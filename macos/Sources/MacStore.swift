@@ -48,17 +48,21 @@ final class MacStore {
     /// Data files shared in format with the Windows app; the web UI reads and writes them whole.
     static let featureFiles: Set<String> = ["dates.json", "notification-settings.json", "focus.json",
                                                    "profiles.json", "tasks.json", "notifications.json", "hotkeys.json", "sticky-notes.json",
-                                                   "modules.json", "weather-cache.json"]
+                                                   "modules.json", "weather-cache.json", "sync-config.json", "sync-status.json"]
+    /// Per-profile synchronization state ("sync-state-<profile>.json") is allowed besides the fixed names.
+    static func allowedFeature(_ name: String) -> Bool {
+        featureFiles.contains(name) || name.range(of: "^sync-state-[A-Za-z0-9_-]{1,64}\\.json$", options: .regularExpression) != nil
+    }
 
     func readFeature(_ name: String) throws -> Any {
-        guard Self.featureFiles.contains(name) else { throw MacError("Недопустимое имя файла данных.") }
+        guard Self.allowedFeature(name) else { throw MacError("Недопустимое имя файла данных.") }
         guard let data = try? Data(contentsOf: dataDirectory.appendingPathComponent(name)),
               let value = try? JSONSerialization.jsonObject(with: data) else { return [Any]() }
         return value
     }
 
     func writeFeature(_ name: String, _ value: Any?) throws {
-        guard Self.featureFiles.contains(name) else { throw MacError("Недопустимое имя файла данных.") }
+        guard Self.allowedFeature(name) else { throw MacError("Недопустимое имя файла данных.") }
         guard let value, JSONSerialization.isValidJSONObject(value) else { throw MacError("Некорректные данные.") }
         let bytes = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
         guard bytes.count <= 8_000_000 else { throw MacError("Локальные данные слишком велики.") }

@@ -47,6 +47,8 @@ enum MacBridge {
             try store.writeFeature(values["name"] as? String ?? "", values["value"])
         case "weatherFetch":
             return try await weatherFetch(values)
+        case "syncPickFolder", "syncFolderRead", "syncFolderWrite", "syncGitHub", "syncToken", "syncBackup":
+            return try await SyncRemote.execute(action, values, store: store)
         case "createNote":
             try app.createNote(payload as? String ?? "")
         case "profileSync":
