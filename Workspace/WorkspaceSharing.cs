@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using static Sputnik.WorkspaceControls;
 
 namespace Sputnik;
 
