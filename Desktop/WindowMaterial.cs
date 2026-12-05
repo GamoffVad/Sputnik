@@ -13,12 +13,14 @@ internal static class WindowMaterial
     private sealed record Surface(Window Window, Border Frame);
     private static readonly List<Surface> surfaces = [];
     private static bool enabled;
-    private static double transparency = 25;
+    private static double transparency = WorkspaceSettings.Defaults.WindowTransparency;
     private static readonly Version WindowsVersion = ReadWindowsVersion();
 
-    internal static void Configure(JsonObject? state) => Preview(
-        state?["windowTransparency"] is JsonValue value && value.TryGetValue<double>(out var percent) ? percent : 25,
-        state?["windowGlass"] is JsonValue glass && glass.TryGetValue<bool>(out var on) && on);
+    internal static void Configure(JsonObject? state)
+    {
+        var settings = WorkspaceSettings.Load(state);
+        Preview(settings.WindowTransparency, settings.WindowGlass);
+    }
 
     internal static void Preview(double percent, bool glass)
     {

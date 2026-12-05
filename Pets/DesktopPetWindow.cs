@@ -296,37 +296,31 @@ internal sealed partial class DesktopPetWindow : Window
     public void UpdateFromStore()
     {
         var workspace = ReadWorkspace();
-        bool nextShuffle = workspace?["shuffleMotions"]?.GetValue<bool>() != false;
-        SetShufflePreference(nextShuffle);
-        double speed = workspace?["animationSpeed"] is JsonValue value && value.TryGetValue<double>(out double rate) && rate is >=.25 and <=2 ? rate : 1;
-        ApplyPlaybackSpeed(speed);
-        ApplyTopmost(IsTopmostOn(workspace));
-        string desired = workspace?["active"]?.ToString() ?? "klyaksa";
+        var settings = WorkspaceSettings.Load(workspace);
+        SetShufflePreference(settings.ShuffleMotions);
+        ApplyPlaybackSpeed(settings.AnimationSpeed);
+        ApplyTopmost(settings.PetTopmost);
+        string desired = settings.Active;
         if (desired != active?.Id || (root != Assets && File.GetLastWriteTimeUtc(Path.Combine(root, "pet.json")) != loadedManifestUtc)) SelectFromStore(desired, workspace);
         else ApplyMotionSettings(workspace);
-        var favorites = (workspace?["favorites"] as JsonArray)?.OfType<JsonObject>()
+        var favorites = settings.Favorites?.OfType<JsonObject>()
             .Select(DesktopControls.Favorite.FromSettings)
             .Where(item => item.Kind is "site" or "app" && item.Title.Length > 0 && item.Target.Length > 0)
             .ToArray() ?? [];
-        var manual = workspace?["customTheme"] as JsonObject;
-        var theme = workspace?["appearanceMode"]?.ToString() == "custom" && manual is not null
+        var manual = settings.CustomTheme;
+        var theme = settings.AppearanceMode == "custom" && manual is not null
             ? manual.Deserialize<PetTheme>(Json)
-            : workspace?["themed"]?.GetValue<bool>() == false ? null : active?.Theme;
+            : !settings.Themed ? null : active?.Theme;
         ThemePalette.Apply(theme);
-        ThemePalette.ApplyFont(workspace?["font"]?.ToString());
-        ApplyAppearanceSizes(SizeSetting("petScale", 100), SizeSetting("sphereScale", 100),
-            SizeSetting("sphereSpread", 100), SizeSetting("sphereOffset", DesktopControls.DefaultSphereOffset), IsSmoothingOn(workspace));
+        ThemePalette.ApplyFont(settings.Font);
+        ApplyAppearanceSizes(settings.PetScale, settings.SphereScale,
+            settings.SphereSpread, settings.SphereOffset, settings.PetSmoothing);
         controls.SetFavorites(favorites);
-
-        double SizeSetting(string name, double fallback) =>
-            workspace?[name] is JsonValue value && value.TryGetValue<double>(out double number) ? number : fallback;
     }
 
-    internal static bool IsSmoothingOn(JsonNode? workspace) =>
-        workspace?["petSmoothing"] is JsonValue value && value.TryGetValue<bool>(out bool enabled) && enabled;
+    internal static bool IsSmoothingOn(JsonNode? workspace) => WorkspaceSettings.Load(workspace).PetSmoothing;
 
-    internal static bool IsTopmostOn(JsonNode? workspace) =>
-        workspace?["petTopmost"] is not JsonValue value || !value.TryGetValue<bool>(out bool enabled) || enabled;
+    internal static bool IsTopmostOn(JsonNode? workspace) => WorkspaceSettings.Load(workspace).PetTopmost;
 
     internal void ApplyTopmost(bool enabled) => layer.Apply(enabled);
 
