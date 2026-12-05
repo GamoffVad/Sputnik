@@ -213,7 +213,7 @@ function notesPage() {
   const notes=state.notes.filter(n=>(n.title+' '+n.body).toLowerCase().includes(q.toLowerCase())).sort((a,b)=>Number(b.pinned)-Number(a.pinned));
   const note=state.notes.find(n=>n.id===currentNote);
   if (noteEditing && note) return head('Заметка',button('К списку','class="subtle" id="notes-back"'))+
-    '<div class="form"><label>Название<input id="note-title" maxlength="100" value="'+escape(note.title)+'"></label><label>Текст<textarea id="note-body" rows="7" maxlength="50000">'+escape(note.body)+'</textarea></label><div class="actions">'+button(note.pinned?'Открепить':'Закрепить','id="pin-note"','bookmark')+button('Удалить','id="remove-note"')+'</div></div>';
+    (note.created?'<p class="muted" id="note-created">Создана '+new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'}).format(note.created)+'</p>':'')+'<div class="form"><label>Название<input id="note-title" maxlength="100" value="'+escape(note.title)+'"></label><label>Текст<textarea id="note-body" rows="7" maxlength="50000">'+escape(note.body)+'</textarea></label><div class="actions">'+button(note.pinned?'Открепить':'Закрепить','id="pin-note"','bookmark')+button('Удалить','id="remove-note"')+'</div></div>';
   const page=pageOf(notes,'notes',pageRows(7,4),n=>button(n.title||'Без названия','class="list-row truncate" data-note-open="'+n.id+'"',n.pinned?'bookmark':'file-text'));
   return head('Заметки',button('Новая заметка','class="primary" id="add-note"'))+'<div class="stack"><input id="note-search" type="search" aria-label="Поиск заметок" placeholder="Поиск заметок" value="'+escape(q)+'"><div class="list">'+(page.markup||empty('Заметки не найдены.'))+'</div>'+page.bar+'</div>';
 }
@@ -1255,7 +1255,7 @@ document.addEventListener('click',async event=>{
       case 'add-date':openDate();break;
       case 'import-dates':openDateImport();break;
       case 'add-note': {
-        const note={id:id(),title:'',body:'',pinned:false};
+        const note={id:id(),title:'',body:'',pinned:false,created:Date.now()};
         currentNote=note.id;noteEditing=true;window.noteQuery='';pageNumbers.delete('notes');state.notes.unshift(note);save();render();$('#note-title').focus();break;
       }
       case 'notes-back':noteEditing=false;render();break;

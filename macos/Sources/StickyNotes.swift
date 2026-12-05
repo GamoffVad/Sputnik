@@ -8,6 +8,8 @@ private struct StickyRecord: Codable, Sendable {
     var frame: CGRect?
     var tint = 0
     var pinned = false
+    /// Creation time in Unix milliseconds, the same unit the Windows app records.
+    var created: Int64?
 }
 
 struct StickyShareChannel: Decodable, Equatable {
@@ -123,6 +125,14 @@ final class MacStickyNotes {
         } else {
             records = []
         }
+        // Notes made before creation times were recorded get the time of the first launch that knows about the field.
+        let now = Self.nowMilliseconds()
+        var stamped = false
+        for index in records.indices where records[index].created == nil {
+            records[index].created = now
+            stamped = true
+        }
+        if stamped { flush() }
     }
 
     func toggle(palette: SputnikPalette) {
@@ -152,11 +162,14 @@ final class MacStickyNotes {
         cards.values.forEach { $0.updatePalette(palette) }
     }
 
+    private static func nowMilliseconds() -> Int64 { Int64((Date().timeIntervalSince1970 * 1_000).rounded()) }
+
     private func newRecord() -> StickyRecord {
         let settings = (try? Data(contentsOf: workspaceSettings)).flatMap {
             try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
         } ?? [:]
         var record = StickyRecord()
+        record.created = Self.nowMilliseconds()
         if settings["noteColorMode"] as? String == "auto" {
             let previous = records.last.map { cards[$0.id]?.snapshot().tint ?? $0.tint } ?? -1
             record.tint = (previous + 1) % 5
@@ -366,6 +379,7 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private let editor = StickyEditor()
     private let header = StickyHeader()
     private let heading = NSTextField(labelWithString: "Заметка")
+    private let stamp = NSTextField(labelWithString: "")
     private let swatches = NSStackView()
     private let scroll = NSScrollView()
     private let formats = NSStackView()
@@ -397,6 +411,24 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
             window.center()
         }
         window.delegate = self
+    }
+
+    /// Creation time, small and muted in the header: "5 дек, 16:50", with the year for older notes.
+    private func showCreation() {
+        stamp.font = .systemFont(ofSize: 10)
+        stamp.lineBreakMode = .byTruncatingTail
+        stamp.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        guard let created = record.created else { stamp.isHidden = true; return }
+        let made = Date(timeIntervalSince1970: Double(created) / 1_000)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        let sameYear = Calendar.current.component(.year, from: made) == Calendar.current.component(.year, from: Date())
+        formatter.dateFormat = sameYear ? "d MMM, HH:mm" : "d MMM yyyy, HH:mm"
+        let text = formatter.string(from: made).replacingOccurrences(of: ".", with: "")
+        formatter.dateFormat = "d MMMM yyyy, HH:mm"
+        stamp.stringValue = text
+        stamp.toolTip = "Создана " + formatter.string(from: made)
+        stamp.setAccessibilityLabel("Создана " + text)
     }
 
     private func place(_ wanted: CGRect) {
@@ -431,6 +463,7 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let add = button("plus", "Новая заметка") { [weak self] in self?.create?() }
         heading.font = .systemFont(ofSize: 12, weight: .semibold)
         heading.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        showCreation()
         let color = button("paintpalette", "Цвет заметки") { [weak self] in
             guard let self else { return }
             swatches.isHidden.toggle()
@@ -445,7 +478,7 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
             self?.window.orderOut(nil)
             self?.didEdit?()
         }
-        let actions = NSStackView(views: [add, heading, color, pinButton, copy, shareButton, remove, hide])
+        let actions = NSStackView(views: [add, heading, stamp, color, pinButton, copy, shareButton, remove, hide])
         actions.spacing = 3
         actions.alignment = .centerY
         embed(actions, in: header, inset: NSEdgeInsets(top: 4, left: 7, bottom: 4, right: 7))
@@ -549,6 +582,7 @@ private final class StickyCard: NSObject, NSWindowDelegate, NSTextViewDelegate {
         header.layer?.backgroundColor = value.surface.blended(withFraction: 0.16, of: tint)?.cgColor
         formats.layer?.backgroundColor = value.background.withAlphaComponent(0.6).cgColor
         heading.textColor = value.ink
+        stamp.textColor = value.ink.withAlphaComponent(0.6)
         for control in controls {
             control.contentTintColor = control.tag >= 100 ? Self.color(Self.tints[control.tag - 100].0) : value.ink
             control.hoverColor = tint.withAlphaComponent(0.23)
