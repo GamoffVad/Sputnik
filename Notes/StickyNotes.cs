@@ -200,6 +200,7 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         window.LocationChanged += (_, _) => ScheduleSave();
         window.SizeChanged += (_, _) => ScheduleSave();
         window.IsVisibleChanged += (_, _) => { if (!window.IsVisible) PersistPosition(); };
+        savePosition.StopOnClosed(window);
         window.Closed += (_, _) =>
         {
             PersistPosition();

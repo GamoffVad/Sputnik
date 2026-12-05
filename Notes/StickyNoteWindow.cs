@@ -542,6 +542,7 @@ internal sealed partial class StickyNoteWindow : Window
         rulingToggle = ruling;
         AttachContextMenu();
         autosave.Tick += (_, _) => Flush();
+        autosave.StopOnClosed(this);
         Loaded += (_, _) => editor.Focus();
         Closing += (_, _) => { menu.IsOpen = shareMenu.IsOpen = deleteMenu.IsOpen = sizeMenu.IsOpen = false; Flush(); };
     }

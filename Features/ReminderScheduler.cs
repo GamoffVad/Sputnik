@@ -68,7 +68,7 @@ internal sealed class ReminderScheduler : IDisposable
                 !dismissed.Contains(item["id"]?.ToString() ?? "")).OrderBy(Due).FirstOrDefault();
             if (due is not null) Show(due);
         }
-        catch (Exception error) when (error is IOException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidOperationException)
         { App.WriteDiagnostic("reminders", error.ToString()); }
     }
 
