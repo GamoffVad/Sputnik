@@ -45,6 +45,7 @@ public partial class MainWindow : IWorkspaceHost
         registry.Register(new ModulesScreen(this), "sync", "modules");
         registry.Register(new NotesListScreen(this), "note-list");
         registry.Register(new SharingScreen(this), "sharing");
+        registry.Register(new GuideScreen(this), "guide");
         registry.Register(new ManageScreen(this), "manage");
         registry.Register(new DataFilesScreen(this));
         registry.Register(new MotionsScreen(this), "motion");

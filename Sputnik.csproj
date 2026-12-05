@@ -15,6 +15,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Sputnik.UnitTests" />
     <Content Include="wwwroot/assets/**/*" CopyToOutputDirectory="PreserveNewest"/>
+    <Resource Include="Guide/*.png" />
     <Content Include="licenses/**/*" CopyToOutputDirectory="PreserveNewest"/>
     <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
   </ItemGroup>

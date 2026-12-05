@@ -21,6 +21,7 @@ internal sealed partial class DesktopControls
         ("Внешний вид", "theme", "palette", "›"),
         ("Модель и API", "model", "settings", ""),
         ("Управление", "manage", "settings", ""),
+        ("Инструкция", "guide", "book", ""),
         ("Каналы отправки", "sharing", "link", ""),
         ("Скрыть в трей", "tray", "tray", ""),
         ("Закрыть питомца", "exit", "close", ""),
@@ -191,6 +192,7 @@ internal sealed partial class DesktopControls
             "model" => (410d, 360d),
             "reminders" => (376d, 242d),
             "sharing" => (404d, 324d),
+            "guide" => (450d, 520d),
             _ => (420d, 394d),
         };
         if (section == "sticky" || window is NotificationWindow)

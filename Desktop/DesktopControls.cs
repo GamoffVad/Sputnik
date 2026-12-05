@@ -174,6 +174,7 @@ internal sealed partial class DesktopControls : IDisposable
             "palette" => "M5 18 L19 4 M11 4 H19 V12 M5 10 V18 H13",
             "tray" => "M3 14V20H21V14 M7 10L12 15 17 10 M12 3V15",
             "close" => "M4 4 L20 20 M20 4 L4 20",
+            "book" => "M4 5 Q4 3 6 3 H20 V18 H6 Q4 18 4 20 Q4 22 6 22 H20 M4 5 V20 M8 8 H16 M8 12 H14",
             _ => "M12 3 V5 M12 19 V21 M3 12 H5 M19 12 H21 M6 6 L8 8 M16 16 L18 18 M6 18 L8 16 M16 8 L18 6 M17 12 A5 5 0 1 1 7 12 A5 5 0 1 1 17 12",
         };
         var icon = new System.Windows.Shapes.Path

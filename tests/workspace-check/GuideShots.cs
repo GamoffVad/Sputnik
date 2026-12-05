@@ -1,0 +1,43 @@
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+// Renders the workspace sections to Guide/*.png: the pictures used by the "Инструкция" screen.
+partial class Check
+{
+    static void GuideShots(Window window, Action<string> open)
+    {
+        var sizes = new (string Id, double W, double H)[]
+        {
+            ("chat", 420, 394), ("favorites", 428, 400), ("reminders", 376, 300), ("tools", 450, 450), ("model", 410, 400),
+            ("theme", 378, 560), ("pets", 410, 520), ("motion", 400, 380), ("manage", 378, 400), ("sharing", 404, 340),
+            ("calendar", 520, 510), ("focus", 450, 450), ("commands", 450, 450), ("modules", 450, 450),
+        };
+        System.IO.Directory.CreateDirectory("Guide");
+        foreach (var (id, w, h) in sizes)
+        {
+            window.Width = w; window.Height = h;
+            open(id);
+            Layout(window);
+            Pump();
+            var bitmap = new RenderTargetBitmap((int)(window.ActualWidth * 1.25), (int)(window.ActualHeight * 1.25), 120, 120, PixelFormats.Pbgra32);
+            bitmap.Render(window);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+            using var file = System.IO.File.Create("Guide/" + id + ".png");
+            encoder.Save(file);
+        }
+        window.Width = 450; window.Height = 520;
+        open("guide"); Layout(window); Pump();
+        var scroll = Find<System.Windows.Controls.ScrollViewer>(window).First();
+        foreach (var (name, offset) in new[] { ("top", 0d), ("mid", 900d), ("end", 1e6) })
+        {
+            scroll.ScrollToVerticalOffset(offset); Layout(window); Pump();
+            var shot = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            shot.Render(window);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(shot));
+            using var f = System.IO.File.Create("artifacts/workspace-check/guide-" + name + ".png"); enc.Save(f);
+        }
+        Console.WriteLine("Guide shots rendered: " + sizes.Length);
+    }
+}
