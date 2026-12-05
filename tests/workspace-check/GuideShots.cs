@@ -56,7 +56,8 @@ partial class Check
             var syncShot = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             syncShot.Render(window);
             var syncEnc = new PngBitmapEncoder(); syncEnc.Frames.Add(BitmapFrame.Create(syncShot));
-            using var syncFile = System.IO.File.Create("artifacts/workspace-check/sync-" + label + ".png"); syncEnc.Save(syncFile);
+            using (var syncFile = System.IO.File.Create("artifacts/workspace-check/sync-" + label + ".png")) syncEnc.Save(syncFile);
+            if (label == "github") System.IO.File.Copy("artifacts/workspace-check/sync-github.png", "Guide/sync.png", true);
         }
         window.Width = 450; window.Height = 520;
         open("guide"); Layout(window); Pump();

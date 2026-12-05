@@ -13,7 +13,7 @@
 | Windows 7 SP1, x64 | 1.3.28.51 | [Установщик 64 бит](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.51/Sputnik-1.3.28.51-Windows-7-x64.exe) |
 | Windows 7 SP1, x86 | 1.3.28.51 | [Установщик 32 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.51/Sputnik-1.3.28.51-Windows-7-x86.exe) |
 
-[Изменения Windows](docs/releases/1.3.28.51.md) · [Изменения macOS](docs/releases/macos-0.2.7.md) · [Архив выпусков](https://github.com/GamoffVad/Sputnik/releases)
+[Руководство пользователя (PDF)](docs/Sputnik-User-Guide.pdf) · [Изменения Windows](docs/releases/1.3.28.51.md) · [Изменения macOS](docs/releases/macos-0.2.7.md) · [Архив выпусков](https://github.com/GamoffVad/Sputnik/releases)
 
 Версии платформ нумеруются отдельно: Windows использует WPF, macOS — AppKit/WebKit. Выпуск macOS подписан ad hoc, без Developer ID и нотарификации Apple. [Установка и сборка macOS](macos/README.md).
 
