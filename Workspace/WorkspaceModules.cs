@@ -98,45 +98,48 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         var gitBox = new StackPanel();
         gitBox.Children.Add(Text("Понадобится аккаунт GitHub и токен доступа. Токен — это пароль только для этого приложения.", "Muted", 12));
         gitBox.Children.Add(Actions(
-            Button("① Создать токен на GitHub", () => Open("https://github.com/settings/tokens/new?scopes=repo&description=Sputnik")),
-            Button("② Создать репозиторий", () => Open("https://github.com/new"))));
-        gitBox.Children.Add(Text("В окне токена выберите срок действия и нажмите «Generate token», затем скопируйте токен. Репозиторий выберите «Private».", "Muted", 12));
+            Button("① Создать токен на GitHub", () => Open("https://github.com/settings/tokens/new?scopes=repo&description=Sputnik"))));
+        gitBox.Children.Add(Text("В окне токена выберите срок действия и нажмите «Generate token», затем скопируйте токен.", "Muted", 12));
         var token = new SecretBox("Токен GitHub", github?.Token ?? "", 300);
-        Field(gitBox, "③ Вставьте токен", token);
+        Field(gitBox, "② Вставьте токен", token);
         var repo = new ComboBox { IsEditable = true, Text = github?.Repo ?? "", MinHeight = 28 };
         AutomationProperties.SetName(repo, "Репозиторий");
-        Field(gitBox, "④ Выберите репозиторий (владелец/название)", repo);
+        Field(gitBox, "③ Выберите репозиторий или создайте новый", repo);
         var repoStatus = Status();
         bool loading = false;
+        string loadedFor = "";
         async Task LoadRepos()
         {
-            if (loading || token.Password.Trim().Length == 0) return;
+            string secret = token.Password.Trim();
+            if (loading) return;
+            if (secret.Length == 0) { repoStatus.Text = "Сначала вставьте токен."; return; }
             loading = true;
             try
             {
                 repoStatus.Text = "Загрузка…";
-                string[] names = await Task.Run(() => new GitHubSettings("", "", "", token.Password).ListRepos());
+                string[] names = await Task.Run(() => new GitHubSettings("", "", "", secret).ListRepos());
+                loadedFor = secret;
                 string current = repo.Text;
                 repo.Items.Clear();
                 foreach (string name in names) repo.Items.Add(name);
                 repo.Text = current;
                 repoStatus.Text = names.Length == 0
                     ? "Репозиториев с правом записи не найдено. Создайте новый или проверьте права токена."
-                    : "Найдено репозиториев: " + names.Length + ". Откройте список и выберите нужный.";
+                    : "Найдено репозиториев: " + names.Length + ". Выберите нужный в списке.";
             }
             catch (Exception error) { repoStatus.Text = error.Message; }
             finally { loading = false; }
         }
-        token.LostFocusSecret += async (_, _) => { if (repo.Items.Count == 0) await LoadRepos(); };
-        repo.DropDownOpened += async (_, _) => { if (repo.Items.Count == 0) await LoadRepos(); };
+        token.LostFocusSecret += async (_, _) => { if (token.Password.Trim() != loadedFor) await LoadRepos(); };
+        repo.DropDownOpened += async (_, _) => { if (token.Password.Trim() != loadedFor) await LoadRepos(); };
         gitBox.Children.Add(Actions(
-            AsyncButton("Загрузить мои репозитории", LoadRepos),
             AsyncButton("Создать приватный репозиторий", async () =>
             {
                 try
                 {
                     repoStatus.Text = "Создание…";
-                    string created = await Task.Run(() => new GitHubSettings("", "", "", token.Password).CreateRepo("sputnik-data"));
+                    string secret = token.Password.Trim();
+                    string created = await Task.Run(() => new GitHubSettings("", "", "", secret).CreateRepo("sputnik-data"));
                     repo.Items.Insert(0, created);
                     repo.Text = created;
                     repoStatus.Text = "Создан приватный репозиторий " + created + ".";
