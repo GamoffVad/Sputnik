@@ -165,7 +165,77 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         hostRow.Children.Add(hostField);
         hostRow.Children.Add(portField);
         serverBox.Children.Add(hostRow);
-        Row(serverBox, Labeled("Логин", user), Labeled("Пароль", password));
+        Field(serverBox, "Логин", user);
+        string keyPem = server?.Key ?? "", pubKey = server?.PublicKey ?? "";
+        RadioButton AuthChoice(string text, bool on)
+        {
+            var radio = new RadioButton { Content = text, IsChecked = on, GroupName = "syncAuth", Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(10, 5, 10, 5) };
+            radio.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
+            return radio;
+        }
+        var viaPassword = AuthChoice("Пароль", keyPem.Length == 0);
+        var viaKey = AuthChoice("SSH-ключ (надёжнее)", keyPem.Length > 0);
+        var authStrip = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        authStrip.Children.Add(viaPassword);
+        authStrip.Children.Add(viaKey);
+        var authFrame = new Border { Child = authStrip, Padding = new Thickness(3), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 2, 0, 6) };
+        authFrame.UseTheme(Border.BackgroundProperty, "Field");
+        serverBox.Children.Add(authFrame);
+        var passwordBox = new StackPanel();
+        Field(passwordBox, "Пароль", password);
+        serverBox.Children.Add(passwordBox);
+        var keyBox = new StackPanel();
+        keyBox.Children.Add(Text("Ключ — это пара файлов вместо пароля. Закрытая часть хранится в приложении зашифрованно, открытую нужно один раз добавить на сервер.", "Muted", 12));
+        var keyStatus = Text("", "Muted", 12);
+        keyStatus.Margin = new Thickness(0, 4, 0, 0);
+        var commandBox = new StackPanel();
+        var command = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, MinHeight = 60 };
+        AutomationProperties.SetName(command, "Команда для сервера");
+        Field(commandBox, "Выполните один раз на сервере (вставьте в терминал SSH)", command);
+        commandBox.Children.Add(Button("Копировать команду", () => { Clipboard.SetText(command.Text); keyStatus.Text = "Команда скопирована. Вставьте её в терминал на сервере."; }));
+        void KeyView()
+        {
+            keyStatus.Text = keyPem.Length == 0 ? "Ключ ещё не создан." : "Ключ готов и хранится на этом компьютере зашифрованно.";
+            commandBox.Visibility = pubKey.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            command.Text = pubKey.Length > 0 ? SshKeys.InstallCommand(pubKey) : "";
+        }
+        keyBox.Children.Add(Actions(
+            AsyncButton("Создать ключ", async () =>
+            {
+                try
+                {
+                    keyStatus.Text = "Создание ключа…";
+                    var (created, publicLine) = await Task.Run(SshKeys.Generate);
+                    keyPem = created;
+                    pubKey = publicLine;
+                    KeyView();
+                    keyStatus.Text = "Ключ создан. Добавьте его на сервер командой ниже, затем нажмите «Проверить подключение».";
+                }
+                catch (Exception error) { keyStatus.Text = error.Message; }
+            }),
+            Button("Выбрать файл ключа…", () =>
+            {
+                var picker = new OpenFileDialog { Title = "Закрытый SSH-ключ (например id_rsa или id_ed25519)", CheckFileExists = true };
+                if (picker.ShowDialog(Host.Owner) != true) return;
+                string pem = System.IO.File.ReadAllText(picker.FileName);
+                SshKeys.Validate(pem);
+                keyPem = pem;
+                pubKey = "";
+                KeyView();
+                keyStatus.Text = "Ключ загружен из файла. Его открытая часть уже должна быть на сервере.";
+            })));
+        keyBox.Children.Add(keyStatus);
+        keyBox.Children.Add(commandBox);
+        KeyView();
+        serverBox.Children.Add(keyBox);
+        void Auth()
+        {
+            passwordBox.Visibility = viaPassword.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            keyBox.Visibility = viaKey.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        }
+        viaPassword.Click += (_, _) => Auth();
+        viaKey.Click += (_, _) => Auth();
+        Auth();
         Field(serverBox, "Папка на сервере, например /home/user/sputnik", remote);
         string fingerprint = server?.Fingerprint ?? "";
 
@@ -206,7 +276,8 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             if (!int.TryParse(port.Text.Trim(), out int number)) number = 0;
             string address = host.Text.Trim();
             if (server is not null && fingerprint == server.Fingerprint && (server.Host != address || server.Port != number)) fingerprint = "";
-            return new SftpSettings(address, number, user.Text.Trim(), password.Password, remote.Text.Trim(), fingerprint);
+            bool useKey = viaKey.IsChecked == true;
+            return new SftpSettings(address, number, user.Text.Trim(), useKey ? "" : password.Password, remote.Text.Trim(), fingerprint, useKey ? keyPem : "", useKey ? pubKey : "");
         }
         GitHubSettings CurrentHub() => new(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password);
         void Save()

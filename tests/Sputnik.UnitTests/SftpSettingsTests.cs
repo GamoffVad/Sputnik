@@ -34,3 +34,34 @@ public sealed class SftpSettingsTests
     [Fact]
     public void ValidSettingsPass() => new SftpSettings("78.17.130.38", 22, "u", "p", "~/sputnik", "").Validate();
 }
+
+public sealed class SshKeysTests
+{
+    [Fact]
+    public void GeneratedKeyIsReadableAndPublicLineIsValid()
+    {
+        var (privateKey, publicKey) = SshKeys.Generate();
+        SshKeys.Validate(privateKey);
+        Assert.StartsWith("ssh-rsa AAAA", publicKey);
+        Assert.Contains("authorized_keys", SshKeys.InstallCommand(publicKey));
+    }
+
+    [Fact]
+    public void KeyIsEncryptedInConfigAndRestored()
+    {
+        var (privateKey, publicKey) = SshKeys.Generate();
+        var config = new SftpSettings("h", 22, "u", "", "/a", "", privateKey, publicKey).ToConfig(true);
+        Assert.DoesNotContain("PRIVATE", config.ToJsonString());
+        var back = SftpSettings.From(config)!;
+        Assert.Equal(privateKey, back.Key);
+        Assert.Equal(publicKey, back.PublicKey);
+        back.Validate();
+    }
+
+    [Fact]
+    public void GarbageIsNotAKey() => Assert.Throws<InvalidOperationException>(() => SshKeys.Validate("not a key"));
+
+    [Fact]
+    public void NeitherPasswordNorKeyIsRejected() =>
+        Assert.Throws<InvalidOperationException>(() => new SftpSettings("h", 22, "u", "", "/a", "").Validate());
+}

@@ -8,7 +8,7 @@ namespace Sputnik;
 
 // Server transport for FolderSync: the server keeps the same "Sputnik-sync-v1" peer files that a
 // shared folder would hold; they are mirrored through a local cache so merge logic stays unchanged.
-internal sealed record SftpSettings(string Host, int Port, string User, string Password, string Remote, string Fingerprint)
+internal sealed record SftpSettings(string Host, int Port, string User, string Password, string Remote, string Fingerprint, string Key = "", string PublicKey = "")
 {
     internal const string Mode = "sftp";
 
@@ -25,12 +25,13 @@ internal sealed record SftpSettings(string Host, int Port, string User, string P
 
     internal static SftpSettings? From(JsonObject config) => config["mode"]?.ToString() != Mode ? null :
         new(config["host"]?.ToString() ?? "", config["port"]?.GetValue<int>() ?? 22, config["user"]?.ToString() ?? "",
-            Unprotect(config["secret"]?.ToString() ?? ""), config["remote"]?.ToString() ?? "", config["fingerprint"]?.ToString() ?? "");
+            Unprotect(config["secret"]?.ToString() ?? ""), config["remote"]?.ToString() ?? "", config["fingerprint"]?.ToString() ?? "",
+            Unprotect(config["keySecret"]?.ToString() ?? ""), config["pub"]?.ToString() ?? "");
 
     internal JsonObject ToConfig(bool enabled) => new()
     {
         ["enabled"] = enabled, ["mode"] = Mode, ["host"] = Host, ["port"] = Port, ["user"] = User,
-        ["secret"] = Protect(Password), ["remote"] = Remote, ["fingerprint"] = Fingerprint, ["folder"] = ""
+        ["secret"] = Protect(Password), ["keySecret"] = Protect(Key), ["pub"] = PublicKey, ["remote"] = Remote, ["fingerprint"] = Fingerprint, ["folder"] = ""
     };
 
     internal void Validate()
@@ -41,6 +42,8 @@ internal sealed record SftpSettings(string Host, int Port, string User, string P
             throw new InvalidOperationException("Порт должен быть числом от 1 до 65535.");
         if (string.IsNullOrWhiteSpace(User))
             throw new InvalidOperationException("Укажите логин.");
+        if (Key.Length == 0 && Password.Length == 0)
+            throw new InvalidOperationException("Укажите пароль или создайте SSH-ключ.");
         if (string.IsNullOrWhiteSpace(Remote))
             throw new InvalidOperationException("Укажите папку на сервере, например /home/user/sputnik.");
         if (Remote.Contains("..", StringComparison.Ordinal) || Remote.Any(char.IsControl))
@@ -61,7 +64,15 @@ internal static class SftpSync
     {
         string seen = "";
         bool mismatch = false;
-        var info = new ConnectionInfo(settings.Host.Trim(), settings.Port, settings.User.Trim(), new PasswordAuthenticationMethod(settings.User.Trim(), settings.Password)) { Timeout = Timeout };
+        string login = settings.User.Trim();
+        AuthenticationMethod method;
+        if (settings.Key.Length > 0)
+        {
+            try { method = new PrivateKeyAuthenticationMethod(login, new PrivateKeyFile(new MemoryStream(Encoding.UTF8.GetBytes(settings.Key)))); }
+            catch (Exception) { throw new InvalidOperationException("Не удалось прочитать ключ. Нужен закрытый ключ без парольной фразы."); }
+        }
+        else method = new PasswordAuthenticationMethod(login, settings.Password);
+        var info = new ConnectionInfo(settings.Host.Trim(), settings.Port, login, method) { Timeout = Timeout };
         var client = new SftpClient(info) { OperationTimeout = TimeSpan.FromSeconds(60) };
         client.HostKeyReceived += (_, e) =>
         {
@@ -73,19 +84,19 @@ internal static class SftpSync
         catch (Exception error)
         {
             client.Dispose();
-            throw Translate(error, mismatch);
+            throw Translate(error, mismatch, settings.Key.Length > 0);
         }
         fingerprint = seen;
         return client;
     }
 
-    private static Exception Translate(Exception error, bool mismatch)
+    private static Exception Translate(Exception error, bool mismatch, bool keyAuth = false)
     {
         if (mismatch)
             return new InvalidOperationException("Ключ сервера изменился. Если вы не меняли сервер, подключение небезопасно. Нажмите «Проверить подключение», чтобы подтвердить новый ключ.");
         return error switch
         {
-            Renci.SshNet.Common.SshAuthenticationException => new InvalidOperationException("Сервер отклонил логин или пароль."),
+            Renci.SshNet.Common.SshAuthenticationException => new InvalidOperationException(keyAuth ? "Сервер не принял ключ. Добавьте открытый ключ на сервер командой из окна синхронизации." : "Сервер отклонил логин или пароль."),
             Renci.SshNet.Common.SshConnectionException or System.Net.Sockets.SocketException => new InvalidOperationException("Не удалось подключиться к серверу. Проверьте адрес, порт и интернет."),
             Renci.SshNet.Common.SshOperationTimeoutException => new InvalidOperationException("Сервер не отвечает."),
             _ => error
