@@ -45,7 +45,7 @@ public partial class MainWindow
         field.Children.Add(searchIcon); Grid.SetColumn(search, 1); field.Children.Add(search);
         Grid.SetColumn(clear, 2); field.Children.Add(clear);
         var prompt = Text("Поиск по тексту", "Muted", 13);
-        prompt.IsHitTestVisible = false; prompt.VerticalAlignment = VerticalAlignment.Center;
+        prompt.IsHitTestVisible = false; prompt.VerticalAlignment = VerticalAlignment.Center; WorkspaceUi.SoftenPlaceholder(prompt);
         Grid.SetColumn(prompt, 1); field.Children.Add(prompt);
         var searchFrame = new Border { Child = field, CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) };
         searchFrame.UseTheme(Border.BackgroundProperty, "Field"); searchFrame.UseTheme(Border.BorderBrushProperty, "Line");

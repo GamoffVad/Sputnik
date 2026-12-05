@@ -95,6 +95,7 @@ public partial class MainWindow
         var hint = Text("Написать сообщение…", "Muted", 14);
         hint.Margin = new Thickness(9, 8, 9, 8);
         hint.IsHitTestVisible = false;
+        WorkspaceUi.SoftenPlaceholder(hint);
         hint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         input.TextChanged += (_, _) => hint.Visibility = input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var field = new Grid();

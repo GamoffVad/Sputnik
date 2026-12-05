@@ -238,6 +238,7 @@ public partial class MainWindow
             placeholder.TextWrapping = TextWrapping.NoWrap;
             placeholder.TextTrimming = TextTrimming.CharacterEllipsis;
             placeholder.IsHitTestVisible = false;
+            WorkspaceUi.SoftenPlaceholder(placeholder);
             void Update() => placeholder.Visibility = input.Text.Length == 0 && !input.IsKeyboardFocused ? Visibility.Visible : Visibility.Collapsed;
             input.TextChanged += (_, _) => Update();
             input.IsKeyboardFocusWithinChanged += (_, _) => Update();

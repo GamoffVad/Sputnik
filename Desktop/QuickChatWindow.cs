@@ -100,6 +100,7 @@ internal sealed class QuickChatWindow : Window
         var hint = new TextBlock { Text = "Спросить питомца…", FontSize = 14,
             IsHitTestVisible = false, VerticalAlignment = VerticalAlignment.Center };
         hint.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        WorkspaceUi.SoftenPlaceholder(hint);
         var field = new Grid { Margin = new Thickness(0, 0, 10, 0) };
         if (input.Parent is Panel previous) previous.Children.Remove(input);
         field.Children.Add(input);

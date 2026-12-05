@@ -73,6 +73,7 @@ public partial class MainWindow
         prompt.Margin = new Thickness(8, 0, 0, 0);
         prompt.VerticalAlignment = VerticalAlignment.Center;
         prompt.IsHitTestVisible = false;
+        WorkspaceUi.SoftenPlaceholder(prompt);
         void UpdatePrompt() => prompt.Visibility = title.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         title.TextChanged += (_, _) => UpdatePrompt();
         UpdatePrompt();

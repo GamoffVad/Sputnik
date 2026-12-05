@@ -24,7 +24,7 @@ public partial class MainWindow
         searchField.Children.Add(search);
         var searchHint = Text("Поиск по чатам…", "Muted", 12);
         searchHint.Margin = new Thickness(10, 0, 10, 0); searchHint.VerticalAlignment = VerticalAlignment.Center;
-        searchHint.IsHitTestVisible = false; searchField.Children.Add(searchHint);
+        searchHint.IsHitTestVisible = false; WorkspaceUi.SoftenPlaceholder(searchHint); searchField.Children.Add(searchHint);
         DockPanel.SetDock(searchField, Dock.Top); page.Children.Add(searchField);
         var caption = Text("", "Muted", 11); caption.Margin = new Thickness(1, 0, 0, 9);
         DockPanel.SetDock(caption, Dock.Top); page.Children.Add(caption);
