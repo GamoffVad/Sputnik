@@ -31,18 +31,21 @@ internal static class ModelClient
         WorkspaceStore.SaveJson(settingsPath, JsonSerializer.Serialize(new { url = uri.AbsoluteUri, model, secret }));
     }
 
-    // Masked form of the saved key for display ("••••••••abcd"); the key itself is never shown or logged.
-    internal static string? SavedKeyHint(string settingsPath)
+    // The saved key, decrypted for the "show key" button of the settings page; null when none is stored.
+    internal static string? SavedKey(string settingsPath)
     {
         try
         {
             if (WorkspaceStore.ReadJson(settingsPath)?["secret"] is not JsonValue encrypted) return null;
             string key = Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(encrypted.ToString()), null, DataProtectionScope.CurrentUser));
-            if (key.Length == 0) return null;
-            return new string('•', 12) + (key.Length > 8 ? key[^4..] : "");
+            return key.Length == 0 ? null : key;
         }
         catch (Exception error) when (error is FormatException or CryptographicException) { return null; }
     }
+
+    // Masked form of the saved key ("••••••••••••abcd"): it shows that a key is stored without revealing it.
+    internal static string? SavedKeyHint(string settingsPath) =>
+        SavedKey(settingsPath) is { } key ? new string('•', 12) + (key.Length > 8 ? key[^4..] : "") : null;
 
     internal static (Uri, string, string?) ResolveModel(string settingsPath, JsonNode? draft)
     {

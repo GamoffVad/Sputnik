@@ -373,6 +373,15 @@ partial class Check
         fake.Reply=_=>Task.FromResult(Response("{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}"));
         Click("Проверить подключение"); Layout(window);
         Assert(Find<TextBlock>(window).Any(t=>t.Text=="Подключение работает"),"Connection test button");
+        apiKey.Password="eye-qa-key-1234"; Layout(window);
+        var shownKey=Find<TextBox>(window).Single(b=>AutomationProperties.GetName(b)=="API-ключ (показан)");
+        Assert(shownKey.Visibility!=Visibility.Visible,"Key is hidden by default");
+        Click("Показать ключ"); Layout(window);
+        Assert(shownKey.Visibility==Visibility.Visible && apiKey.Visibility!=Visibility.Visible && shownKey.Text=="eye-qa-key-1234","Eye button shows the whole key");
+        shownKey.Text="eye-qa-key-5678"; Assert(apiKey.Password=="eye-qa-key-5678","Edits in the shown key reach the password box");
+        Click("Скрыть ключ"); Layout(window);
+        Assert(shownKey.Visibility!=Visibility.Visible && apiKey.Visibility==Visibility.Visible,"Eye button hides the key again");
+        apiKey.Password="";
         fake.Reply=_=>Task.FromResult(Response("{\"data\":[{\"id\":\"qa-a\"},{\"id\":\"qa-b\"}]}"));
         modelBox.IsDropDownOpen=true; Layout(window);
         Assert(modelBox.Items.Count==2,"Model dropdown loading"); modelBox.IsDropDownOpen=false;

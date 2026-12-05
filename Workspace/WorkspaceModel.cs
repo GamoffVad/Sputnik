@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Media;
 
 namespace Sputnik;
 
@@ -17,6 +18,9 @@ public partial class MainWindow
         ("Cerebras", "https://api.cerebras.ai/v1"), ("Ollama (локально)", "http://localhost:11434/v1"),
         ("LM Studio (локально)", "http://localhost:1234/v1")
     ];
+
+    private const string EyeIcon = "M1 8C3 4 5.5 3 8 3S13 4 15 8C13 12 10.5 13 8 13S3 12 1 8Z M8 6A2 2 0 1 0 8 10A2 2 0 1 0 8 6";
+    private const string EyeOffIcon = EyeIcon + " M2 2L14 14";
 
     private void ShowModel()
     {
@@ -109,9 +113,40 @@ public partial class MainWindow
         clear.Unchecked += (_, _) => UpdateKeyHint();
         url.TextChanged += (_, _) => UpdateKeyHint();
         UpdateKeyHint();
+        // Eye button: swap the password box for a plain text box showing the whole key (the saved one when nothing is typed).
+        var keyText = new TextBox { MaxLength = 1800, Visibility = Visibility.Collapsed };
+        AutomationProperties.SetName(keyText, "API-ключ (показан)");
+        key.Padding = keyText.Padding = new Thickness(8, 2, 34, 2);
+        bool copying = false;
+        key.PasswordChanged += (_, _) => { if (copying) return; copying = true; keyText.Text = key.Password; copying = false; };
+        keyText.TextChanged += (_, _) => { if (copying) return; copying = true; key.Password = keyText.Text; copying = false; UpdateKeyHint(); };
+        var eye = WorkspaceUi.IconButton("Показать ключ", EyeIcon);
+        eye.Width = eye.Height = 26;
+        eye.Background = System.Windows.Media.Brushes.Transparent;
+        eye.BorderThickness = new Thickness(0);
+        eye.HorizontalAlignment = HorizontalAlignment.Right;
+        eye.Margin = new Thickness(0, 0, 4, 0);
+        eye.Click += (_, _) =>
+        {
+            bool reveal = keyText.Visibility != Visibility.Visible;
+            if (reveal && key.Password.Length == 0 && savedHint is not null && clear.IsChecked != true
+                && url.Text.Trim() == Value(saved, "url") && ModelClient.SavedKey(Settings) is { } stored)
+            {
+                copying = true; key.Password = stored; keyText.Text = stored; copying = false;
+                UpdateKeyHint();
+            }
+            keyText.Visibility = reveal ? Visibility.Visible : Visibility.Collapsed;
+            key.Visibility = reveal ? Visibility.Collapsed : Visibility.Visible;
+            eye.ToolTip = reveal ? "Скрыть ключ" : "Показать ключ";
+            AutomationProperties.SetName(eye, (string)eye.ToolTip);
+            ((System.Windows.Shapes.Path)eye.Content).Data = Geometry.Parse(reveal ? EyeOffIcon : EyeIcon);
+            (reveal ? (Control)keyText : key).Focus();
+        };
         var keyField = new Grid();
         keyField.Children.Add(key);
+        keyField.Children.Add(keyText);
         keyField.Children.Add(keyHint);
+        keyField.Children.Add(eye);
         Field(fields, saved?["secret"] is null ? "API-ключ" : "API-ключ (сохранён)", keyField);
         fields.Children.Add(clear);
         Field(fields, "ID модели", model);
