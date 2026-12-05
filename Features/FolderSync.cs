@@ -57,6 +57,18 @@ internal sealed class FolderSync(string directory)
         if (!same) changes["sync-state-" + Active + ".json"] = null;
         FeatureFiles.Commit(directory, changes);
     }
+    internal void ConfigureGitHub(GitHubSettings settings, bool enabled)
+    {
+        settings.Validate();
+        var config = FeatureFiles.Object(directory, "sync-config.json");
+        var old = config[Active] as JsonObject;
+        bool same = old?["mode"]?.ToString() == GitHubSettings.Mode && old["repo"]?.ToString() == settings.Repo
+            && old["branch"]?.ToString() == settings.Branch && old["path"]?.ToString() == settings.Folder;
+        config[Active] = settings.ToConfig(enabled);
+        var changes = new Dictionary<string, string?> { ["sync-config.json"] = config.ToJsonString() };
+        if (!same) changes["sync-state-" + Active + ".json"] = null;
+        FeatureFiles.Commit(directory, changes);
+    }
     internal JsonObject Collect()
     {
         var workspace = FeatureFiles.Object(directory, "workspace.json");

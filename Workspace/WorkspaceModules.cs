@@ -26,8 +26,10 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         var enabled = new CheckBox { Content = "Включить синхронизацию", IsChecked = config["enabled"]?.GetValue<bool>() == true, Margin = new Thickness(0, 10, 0, 6) };
         page.Children.Add(enabled);
         var viaServer = new RadioButton { Content = "Сервер (SFTP)", IsChecked = server is not null, GroupName = "syncMode", Margin = new Thickness(0, 4, 14, 4) };
-        var viaFolder = new RadioButton { Content = "Общая папка", IsChecked = server is null, GroupName = "syncMode", Margin = new Thickness(0, 4, 0, 4) };
-        page.Children.Add(new WrapPanel { Children = { viaServer, viaFolder } });
+        var github = GitHubSettings.From(config);
+        var viaGitHub = new RadioButton { Content = "GitHub", IsChecked = github is not null, GroupName = "syncMode", Margin = new Thickness(0, 4, 14, 4) };
+        var viaFolder = new RadioButton { Content = "Общая папка", IsChecked = server is null && github is null, GroupName = "syncMode", Margin = new Thickness(0, 4, 0, 4) };
+        page.Children.Add(new WrapPanel { Children = { viaServer, viaGitHub, viaFolder } });
 
         var serverBox = new StackPanel();
         serverBox.Children.Add(Text("Укажите сервер, логин и пароль, а также папку на сервере, где будут лежать данные приложения. Папка создаётся автоматически. Сервер должен принимать SSH (SFTP), на Ubuntu это обычно уже включено.", "Muted", 12));
@@ -44,9 +46,45 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         Field(serverBox, "Папка на сервере (например /home/user/sputnik)", remote);
         string fingerprint = server?.Fingerprint ?? "";
 
+        var gitBox = new StackPanel();
+        gitBox.Children.Add(Text("Заметки хранятся в вашем репозитории на GitHub. 1) Создайте токен: GitHub → Settings → Developer settings → Fine-grained tokens, доступ к репозиториям и право Contents: Read and write (для создания репозитория из приложения нужен классический токен со scope repo). 2) Вставьте токен и нажмите «Загрузить мои репозитории». 3) Выберите репозиторий или создайте новый приватный.", "Muted", 12));
+        var token = new PasswordBox { MaxLength = 300, Password = github?.Token ?? "" };
+        AutomationProperties.SetName(token, "Токен GitHub");
+        Field(gitBox, "Токен доступа GitHub", token);
+        var repo = new ComboBox { IsEditable = true, Text = github?.Repo ?? "", MinHeight = 28 };
+        AutomationProperties.SetName(repo, "Репозиторий");
+        Field(gitBox, "Репозиторий (владелец/название)", repo);
+        var repoStatus = Status();
+        gitBox.Children.Add(Actions(
+            AsyncButton("Загрузить мои репозитории", async () =>
+            {
+                try
+                {
+                    repoStatus.Text = "Загрузка…";
+                    string[] names = await Task.Run(() => new GitHubSettings("", "", "", token.Password).ListRepos());
+                    repo.Items.Clear();
+                    foreach (string name in names) repo.Items.Add(name);
+                    if (repo.Text.Length == 0 && names.Length > 0) repo.SelectedIndex = 0;
+                    repoStatus.Text = names.Length == 0 ? "Репозиториев с правом записи не найдено." : "Найдено репозиториев: " + names.Length + ". Выберите нужный из списка.";
+                }
+                catch (Exception error) { repoStatus.Text = error.Message; }
+            }),
+            AsyncButton("Создать приватный репозиторий", async () =>
+            {
+                try
+                {
+                    repoStatus.Text = "Создание…";
+                    string created = await Task.Run(() => new GitHubSettings("", "", "", token.Password).CreateRepo("sputnik-data"));
+                    repo.Items.Insert(0, created);
+                    repo.Text = created;
+                    repoStatus.Text = "Создан приватный репозиторий " + created + ".";
+                }
+                catch (Exception error) { repoStatus.Text = error.Message; }
+            })));
+        gitBox.Children.Add(repoStatus);
         var folderBox = new StackPanel();
         folderBox.Children.Add(Text("Выберите одну папку на обоих компьютерах: сетевую или папку облачного клиента.", "Muted", 12));
-        var folder = Input("Общая папка", server is null ? config["folder"]?.ToString() ?? "" : "", 2000);
+        var folder = Input("Общая папка", server is null && github is null ? config["folder"]?.ToString() ?? "" : "", 2000);
         Field(folderBox, "Папка", folder);
         folderBox.Children.Add(Button("Выбрать папку…", () =>
         {
@@ -59,11 +97,13 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 folder.Text = picker.FolderName;
 #endif
         }));
-        void Mode() { serverBox.Visibility = viaServer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; folderBox.Visibility = viaServer.IsChecked == true ? Visibility.Collapsed : Visibility.Visible; }
+        void Mode() { serverBox.Visibility = viaServer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; gitBox.Visibility = viaGitHub.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; folderBox.Visibility = viaFolder.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; }
         viaServer.Click += (_, _) => Mode();
         viaFolder.Click += (_, _) => Mode();
+        viaGitHub.Click += (_, _) => Mode();
         Mode();
         page.Children.Add(serverBox);
+        page.Children.Add(gitBox);
         page.Children.Add(folderBox);
 
         var status = Status();
@@ -78,7 +118,8 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         }
         void Save()
         {
-            if (viaServer.IsChecked == true) sync.ConfigureServer(Current(), enabled.IsChecked == true);
+            if (viaGitHub.IsChecked == true) sync.ConfigureGitHub(new GitHubSettings(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password), enabled.IsChecked == true);
+            else if (viaServer.IsChecked == true) sync.ConfigureServer(Current(), enabled.IsChecked == true);
             else sync.Configure(folder.Text, enabled.IsChecked == true);
             status.Text = "Настройки сохранены.";
         }
@@ -87,6 +128,13 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             try
             {
                 var settings = Current();
+                if (viaGitHub.IsChecked == true)
+                {
+                    status.Text = "Подключение…";
+                    var hub = new GitHubSettings(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password);
+                    status.Text = await Task.Run(hub.Test);
+                    return;
+                }
                 if (viaServer.IsChecked != true) { status.Text = "Для общей папки проверка не нужна."; return; }
                 if (server is not null && (server.Host != settings.Host || server.Port != settings.Port)) settings = settings with { Fingerprint = "" };
                 status.Text = "Подключение…";
