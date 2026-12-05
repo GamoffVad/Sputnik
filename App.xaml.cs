@@ -138,6 +138,7 @@ public partial class App : Application
         if (exiting) return;
         if (section == "tray") { HideToTray(); return; }
         RestoreFromTray();
+        if (section == "settings") section = SettingsTabs.Last;
         if (section == "notes")
         {
             workspace?.Hide();

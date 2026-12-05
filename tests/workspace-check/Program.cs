@@ -342,7 +342,7 @@ partial class Check
                 Call("OpenSection","theme");
                 Render(window,"appearance-anchored");
                 var items=(System.Collections.IDictionary)controlsType.GetField("menuItems",Flags)!.GetValue(controls)!;
-                var item=(Button)items["theme"]!;
+                var item=(Button)items["settings"]!;
                 var local=item.TransformToAncestor(menu).TransformBounds(new Rect(item.RenderSize));
                 var area=(Rect)controlsType.GetMethod("WorkArea",Flags)!.Invoke(controls,new object[]{false})!;
                 double expected=Math.Clamp(menu.Top+local.Top,area.Top,area.Bottom-window.Height);

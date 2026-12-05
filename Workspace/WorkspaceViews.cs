@@ -116,5 +116,6 @@ public partial class MainWindow
     {
         editing = false;
         screens.Open(value);
+        UpdateSettingsTabs(value);
     }
 }

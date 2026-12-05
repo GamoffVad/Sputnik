@@ -58,7 +58,7 @@ internal static class Program
                 if(top-menu.Height-10>=area.Top)
                     Check(Math.Abs(top-(menu.Top+menu.Height)-10)<1,"Context menu is anchored to transparent padding");
                 var items=(Dictionary<string,Button>)Field(controls,"menuItems")!;
-                foreach(string action in new[]{"theme","motion","theme","motion"})
+                foreach(string action in new[]{"settings","tools","settings","tools"})
                 {
                     items[action].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(selected==action,"Context action routes to a different section");

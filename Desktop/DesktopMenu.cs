@@ -15,21 +15,16 @@ internal sealed partial class DesktopControls
         ("Заметки", "notes", "note", "Ctrl + 2 клика"),
         ("Сайты и программы", "favorites", "link", ""),
         ("Напоминания", "reminders", "bell", ""),
-        ("Инструменты", "tools", "settings", ""),
-        ("Движения", "motion", "play", "›"),
-        ("Питомцы", "pets", "pet", ""),
-        ("Внешний вид", "theme", "palette", "›"),
-        ("Модель и API", "model", "settings", ""),
-        ("Управление", "manage", "settings", ""),
-        ("Инструкция", "guide", "book", ""),
-        ("Каналы отправки", "sharing", "link", ""),
+        ("Инструменты", "tools", "grid", ""),
+        ("Настройки", "settings", "settings", "›"),
         ("Скрыть в трей", "tray", "tray", ""),
         ("Закрыть питомца", "exit", "close", ""),
     ];
 
     internal static IEnumerable<(string Title, string Action)> Sections =>
         Entries.Where(entry => entry.Action != "exit").Select(entry => (entry.Title, entry.Action)).Concat(new[] {
-            ("Все заметки", "note-list"), ("Памятные даты", "dates"), ("Календарь", "calendar"), ("Не беспокоить", "notifications"),
+            ("Движения", "motion"), ("Питомцы", "pets"), ("Внешний вид", "theme"), ("Модель и API", "model"), ("Управление", "manage"),
+            ("Каналы отправки", "sharing"), ("Инструкция", "guide"), ("Все заметки", "note-list"), ("Памятные даты", "dates"), ("Календарь", "calendar"), ("Не беспокоить", "notifications"),
             ("Быстрые команды", "commands"), ("Фокус", "focus"), ("Профили", "profiles"), ("Синхронизация", "sync"), ("Модули", "modules") });
 
     public void ShowMenu(string name, bool notesVisible = false)
@@ -43,7 +38,7 @@ internal sealed partial class DesktopControls
 
         for (int index = 0; index < Entries.Length; index++)
         {
-            if (index == 5 || index == Entries.Length - 1)
+            if (index is 6 or 7)
             {
                 var divider = new Border { Height = 1, Margin = new Thickness(9, 3, 9, 3) };
                 divider.UseTheme(Border.BackgroundProperty, "Edge");
@@ -179,6 +174,9 @@ internal sealed partial class DesktopControls
     public void PositionPanel(Window window, string section)
     {
         Rect area = WorkArea();
+        // Settings tabs sit under the one menu entry and are a little taller for the tab strip.
+        string anchor = SettingsTabs.Contains(section) || section == "settings" ? "settings" : section;
+        if (section == "settings") section = SettingsTabs.Last;
         var size = section switch
         {
             "context" => (contextSize.Width, contextSize.Height),
@@ -203,10 +201,11 @@ internal sealed partial class DesktopControls
         }
         else
         {
+            double tabs = anchor == "settings" ? 38 : 0;
             window.Width = Math.Max(window.MinWidth, Math.Min(size.Item1, area.Width));
-            window.Height = Math.Max(window.MinHeight, Math.Min(size.Item2, area.Height));
+            window.Height = Math.Max(window.MinHeight, Math.Min(size.Item2 + tabs, area.Height));
         }
-        if (TryPositionAtMenu(window, section == "sticky" ? "notes" : section, area)) return;
+        if (TryPositionAtMenu(window, section == "sticky" ? "notes" : anchor, area)) return;
         if (section == "context")
         {
             // Ignore transparent viewport padding; do not follow individual animation ticks.

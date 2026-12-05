@@ -9,8 +9,8 @@ partial class Check
     {
         var sizes = new (string Id, double W, double H)[]
         {
-            ("chat", 420, 394), ("favorites", 428, 400), ("reminders", 376, 300), ("tools", 450, 450), ("model", 410, 400),
-            ("theme", 378, 560), ("pets", 410, 520), ("motion", 400, 380), ("manage", 378, 400), ("sharing", 404, 340),
+            ("chat", 420, 394), ("favorites", 428, 400), ("reminders", 376, 300), ("tools", 450, 450), ("model", 410, 438),
+            ("theme", 378, 598), ("pets", 410, 558), ("motion", 400, 418), ("manage", 378, 438), ("sharing", 404, 378),
             ("calendar", 520, 510), ("focus", 450, 450), ("commands", 450, 450), ("modules", 450, 450),
         };
         System.IO.Directory.CreateDirectory("Guide");

@@ -18,6 +18,7 @@
           </Button>
         </Grid>
       </Border>
+      <ContentControl x:Name="TabHost" DockPanel.Dock="Top" IsTabStop="False" Visibility="Collapsed"/>
       <ContentControl x:Name="PanelHost" IsTabStop="False" HorizontalContentAlignment="Stretch"
                       VerticalContentAlignment="Stretch"/>
     </DockPanel>
