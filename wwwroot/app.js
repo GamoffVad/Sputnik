@@ -2,6 +2,7 @@ import {bindDatePicker,bindTimePicker,formatDate,formatTime,pickerField} from '.
 import {bindColorPicker} from './components/color-picker.js';
 import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
+import {SNOOZE_CHOICES,applyAction,dueReminder,isQuiet,nextOccurrence,soundOn} from './components/reminder-rules.js';
 import {KINDS,KIND_LABELS,addMany,ageIn,makeDate,nextOccurrence as nextDateOccurrence,parseDateList,validateDates} from './components/personal-dates.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -22,6 +23,12 @@ bridge?.addEventListener('message', ({data}) => {
   if (Array.isArray(data.history)) {
     state.messages=data.history;
     if (desktopSection==='chat') render();
+    return;
+  }
+  if (Array.isArray(data.reminders)) {
+    state.reminders=data.reminders;
+    noticeId=null;
+    if (!subpage) render();
     return;
   }
   if (typeof data.section === 'string') {
@@ -1028,21 +1035,6 @@ function openReminder(existing) {
   };
   $('#remove-reminder',dialog)?.addEventListener('click',()=>{state.reminders=state.reminders.filter(r=>r.id!==existing.id);save();closeView();});
 }
-function nextOccurrence(reminder, now) {
-  const scheduled=reminder.scheduled??reminder.due;
-  if(reminder.repeat==='daily'||reminder.repeat==='weekly') {
-    const next=new Date(scheduled), days=reminder.repeat==='daily'?1:7;
-    const steps=Math.max(1,Math.floor((now-scheduled)/(86400000*days)));
-    next.setDate(next.getDate()+steps*days);
-    while(next.getTime()<=now) next.setDate(next.getDate()+days);
-    return next.getTime();
-  }
-  const minutes=reminder.repeat==='custom'?reminder.repeatMinutes:Number(reminder.repeat);
-  if(!Number.isSafeInteger(minutes)||minutes<1)return null;
-  const interval=minutes*minute;
-  const next=scheduled+interval*Math.max(1,Math.floor((now-scheduled)/interval)+1);
-  return Number.isFinite(new Date(next).getTime())?next:null;
-}
 function done(key, dismiss=false) {
   const reminder=state.reminders.find(r=>r.id===key);
   if(!reminder) return;
@@ -1055,12 +1047,25 @@ function done(key, dismiss=false) {
   }
   save();render();
 }
+let notifyPrefs={}, prefsLoadedAt=0, snoozeOpen=false, soundedFor=null;
+function refreshNotifyPrefs() {
+  if(Date.now()-prefsLoadedAt<10000)return;
+  prefsLoadedAt=Date.now();
+  call('readData','notification-settings.json').then(value=>{notifyPrefs=value&&!Array.isArray(value)?value:{};}).catch(()=>{});
+}
 function showNotice() {
-  const r=state.reminders.filter(r=>!r.done&&r.due<=Date.now()&&!dismissed.has(r.id)).sort((a,b)=>a.due-b.due)[0];
-  const next=r?.id??null;
-  if(next===noticeId) return;
-  noticeId=next;
-  $('#notice').innerHTML=r?'<section class="panel stack"><div class="between"><span class="muted">Напоминание</span>'+iconAction('Закрыть','cancel','data-dismiss="'+escape(r.id)+'"')+'</div><h2>'+escape(r.title)+'</h2><p>'+date(r.due)+'</p><div class="actions">'+iconAction('Готово','save','class="primary" data-done="'+escape(r.id)+'"')+iconAction('Отложить на 10 мин','snooze','data-snooze="'+escape(r.id)+'"')+'</div></section>':'';
+  refreshNotifyPrefs();
+  const r=isQuiet(notifyPrefs)?null:dueReminder(state.reminders,Date.now(),dismissed);
+  if(!r)snoozeOpen=false;
+  const key=r?r.id+(snoozeOpen?':menu':''):null;
+  if(key===noticeId) return;
+  const previous=noticeId?.split(':')[0]??null;
+  noticeId=key;
+  if(r&&previous!==r.id&&soundedFor!==r.id){
+    soundedFor=r.id;
+    if(soundOn(notifyPrefs))call('notifySound').catch(()=>{});
+  }
+  $('#notice').innerHTML=r?'<section class="panel stack"><div class="between"><span class="muted">Напоминание</span>'+iconAction('Закрыть','cancel','data-dismiss="'+escape(r.id)+'"')+'</div><h2>'+escape(r.title)+'</h2><p>'+date(r.due)+'</p><div class="actions">'+iconAction('Готово','save','class="primary" data-done="'+escape(r.id)+'"')+iconAction('Отложить','snooze','data-snooze-menu="'+escape(r.id)+'" aria-expanded="'+snoozeOpen+'"')+'</div>'+(snoozeOpen?'<div class="list snooze-list">'+SNOOZE_CHOICES.map(([command,label])=>button(label,'class="list-row" data-snooze="'+escape(r.id)+'" data-command="'+command+'"')).join('')+'</div>':'')+'</section>':'';
 }
 async function send(form) {
   if (busy) return;
@@ -1236,7 +1241,8 @@ document.addEventListener('click',async event=>{
     if(d.open){const item=state.favorites.find(x=>x.id===d.open);await call('open',{kind:item.kind,target:item.target});return;}
     if(d.done){done(d.done);return;}
     if(d.dismiss){done(d.dismiss,true);return;}
-    if(d.snooze){const r=state.reminders.find(x=>x.id===d.snooze);r.scheduled??=r.due;r.due=Date.now()+10*minute;save();render();return;}
+    if(d.snoozeMenu){snoozeOpen=!snoozeOpen;showNotice();return;}
+    if(d.snooze){const r=state.reminders.find(x=>x.id===d.snooze);if(r){applyAction(r,d.command??'snooze:10',Date.now());snoozeOpen=false;noticeId=null;dismissed.delete(r.id);save();render();}return;}
     if(d.editFavorite){editFavoriteRow(b.closest('.favorite-row'),state.favorites.find(x=>x.id===d.editFavorite));return;}
     if(d.editDate){openDate(datesList.find(x=>x.id===d.editDate));return;}
     if(d.editReminder){openReminder(state.reminders.find(x=>x.id===d.editReminder));return;}

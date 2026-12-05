@@ -226,7 +226,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var localMonitor: Any?
     private var globalMonitor: Any?
     private var reminderTimer: Timer?
-    private var shownReminders: [String: Double] = [:]
+    private var dismissedReminders: [String: Double] = [:]
+    private var reminderNotice: ReminderNoticePanel?
+    private var reminderNoticeID: String?
+    private var reminderNudge: Timer?
     private var stickyNotes: MacStickyNotes?
     private var hotkeys: MacHotkeys?
 
@@ -1021,19 +1024,85 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func checkReminders() {
-        guard !quickBusy, browser?.panel.isVisible != true,
-              let rows = store?.readWorkspace()["reminders"] as? [[String: Any]] else { return }
-        let now = Date().timeIntervalSince1970*1_000
-        let pending = rows.compactMap { row -> (String, Double, String)? in
-            guard let id = row["id"] as? String, let timestamp = row["due"] as? NSNumber,
-                  let title = row["title"] as? String, row["done"] as? Bool != true,
-                  timestamp.doubleValue <= now, shownReminders[id] != timestamp.doubleValue else { return nil }
-            return (id, timestamp.doubleValue, title)
+        guard !quickBusy, browser?.panel.isVisible != true, reminderNotice == nil, let store,
+              let rows = store.readWorkspace()["reminders"] as? [[String: Any]] else { return }
+        let prefs = store.readSettings("notification-settings.json")
+        if ReminderRules.isQuiet(prefs) { return }
+        let now = Date().timeIntervalSince1970 * 1_000
+        guard let row = ReminderRules.pending(rows, now: now, dismissed: dismissedReminders),
+              let id = row["id"] as? String, let title = row["title"] as? String else { return }
+        showReminderNotice(id: id, title: title, due: ReminderRules.due(row), sound: ReminderRules.soundOn(prefs))
+    }
+
+    private func showReminderNotice(id: String, title: String, due: Double, sound: Bool) {
+        guard let pet else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "ru_RU")
+        formatter.dateFormat = "d MMMM · HH:mm"
+        let late = Int((Date().timeIntervalSince1970 * 1_000 - due) / 60_000)
+        var detail = formatter.string(from: Date(timeIntervalSince1970: due / 1_000))
+        if late >= 1 { detail += " · просрочено на " + (late < 60 ? "(late) мин" : "(late / 60) ч (late % 60) мин") }
+        bubble?.orderOut(nil)
+        let notice = ReminderNoticePanel(title: title, detail: detail, palette: pet.palette,
+            done: { [weak self] in self?.resolveReminder(id, command: "done") },
+            snooze: { [weak self] button in self?.showSnoozeMenu(from: button) },
+            dismiss: { [weak self] in
+                self?.dismissedReminders[id] = due
+                self?.closeReminderNotice()
+            })
+        reminderNotice = notice
+        reminderNoticeID = id
+        position(notice.panel, besideMenu: true)
+        notice.panel.orderFrontRegardless()
+        if sound { ReminderRules.playSound() }
+        nudgePet()
+        let timer = Timer(timeInterval: 4, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.nudgePet() }
         }
-        if let (id, due, title) = pending.min(by: { $0.1 < $1.1 }), bubble?.isVisible != true {
-            shownReminders[id] = due
-            showMessage(title)
+        RunLoop.main.add(timer, forMode: .common)
+        reminderNudge = timer
+    }
+
+    /// The pet plays a random movement while a reminder waits, like the Windows pet does.
+    private func nudgePet() {
+        guard let pet, !pet.animationNames.isEmpty else { return }
+        pet.setPlayback("clip", index: Int.random(in: 0..<pet.animationNames.count))
+    }
+
+    private func closeReminderNotice() {
+        reminderNudge?.invalidate()
+        reminderNudge = nil
+        reminderNotice?.panel.orderOut(nil)
+        reminderNotice = nil
+        reminderNoticeID = nil
+    }
+
+    private func showSnoozeMenu(from button: NSView) {
+        let menu = NSMenu()
+        for choice in ReminderRules.snoozeChoices {
+            let item = NSMenuItem(title: choice.title, action: #selector(snoozeChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = choice.command
+            menu.addItem(item)
         }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height), in: button)
+    }
+
+    @objc private func snoozeChosen(_ item: NSMenuItem) {
+        guard let id = reminderNoticeID, let command = item.representedObject as? String else { return }
+        resolveReminder(id, command: command)
+    }
+
+    private func resolveReminder(_ id: String, command: String) {
+        defer { closeReminderNotice() }
+        guard let store else { return }
+        var workspace = store.readWorkspace()
+        guard var rows = workspace["reminders"] as? [[String: Any]],
+              let index = rows.firstIndex(where: { $0["id"] as? String == id }) else { return }
+        ReminderRules.apply(&rows[index], command: command, now: Date().timeIntervalSince1970 * 1_000)
+        workspace["reminders"] = rows
+        do { try store.writeWorkspace(workspace) } catch { showMessage(error.localizedDescription); return }
+        publish(["reminders": rows])
     }
 }
 

@@ -27,6 +27,8 @@ jobs:
           node tests/model-picker-check.mjs
           node tests/picker-popover-check.mjs
           node tests/pet-theme-check.mjs
+          node tests/personal-dates-check.mjs
+          node tests/reminder-rules-check.mjs
       - name: Prepare schema-3 pet import fixture
         run: |
           python3 macos/make_smoke_pet.py wwwroot/assets/pets.json "$RUNNER_TEMP/smoke-pet.pet"

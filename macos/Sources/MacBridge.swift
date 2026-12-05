@@ -45,6 +45,8 @@ enum MacBridge {
             return try store.readFeature(payload as? String ?? "")
         case "writeData":
             try store.writeFeature(values["name"] as? String ?? "", values["value"])
+        case "notifySound":
+            ReminderRules.playSound()
         case "appearanceFonts":
             return NSFontManager.shared.availableFontFamilies.sorted()
         case "autoStart":
