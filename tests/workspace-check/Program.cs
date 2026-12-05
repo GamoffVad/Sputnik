@@ -45,7 +45,7 @@ partial class Check
         var theme = assembly.GetType("Sputnik.PetTheme")!;
         void SetTheme(string surface, string background) => palette.GetMethod("Fill")!.Invoke(null, new object[] { app.Resources, Activator.CreateInstance(theme, "#A8B7EF", surface, background)! });
         SetTheme("#262B35", "#1C2028");
-        app.Resources["ThemeFont"] = new FontFamily("Segoe UI");
+        palette.GetMethod("ApplyFont")!.Invoke(null, new object?[] { null });
         var data = System.IO.Path.GetFullPath("artifacts/workspace-check/data-" + Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(data);
         var workspace = JsonNode.Parse("""

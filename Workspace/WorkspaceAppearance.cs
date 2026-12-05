@@ -36,7 +36,7 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
         mode.SelectionChanged += (_, _) => ShowColors();
         ShowColors();
         var fonts = new ComboBox { ItemsSource = ThemePalette.InstalledFonts, IsTextSearchEnabled = true,
-            SelectedItem = Value(state, "font", "Segoe UI") };
+            SelectedItem = Value(state, "font", ThemePalette.DefaultFont) };
         var noteColors = new ComboBox
         {
             ItemsSource = new[] { "По теме питомца", "Автоцвет" },
@@ -166,7 +166,7 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
                         if (mode.SelectedIndex == 1)
                             workspace["customTheme"] = new JsonObject { ["background"] = background.Text, ["surface"] = surface.Text, ["accent"] = accent.Text };
                     }
-                    workspace["font"] = fonts.SelectedItem as string ?? "Segoe UI";
+                    workspace["font"] = fonts.SelectedItem as string ?? ThemePalette.DefaultFont;
                     workspace["noteColorMode"] = noteColors.SelectedIndex == 1 ? "auto" : "pet";
                     workspace["petTopmost"] = topmost.IsChecked == true;
                     workspace["windowGlass"] = glass.IsChecked == true;

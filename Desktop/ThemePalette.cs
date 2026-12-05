@@ -9,7 +9,11 @@ internal static class ThemePalette
 {
     private static readonly PetTheme Default = new("#a5e4f6", "#23292f", "#181c20");
     private static PetTheme? current;
-    private const string DefaultFont = "Segoe UI";
+    // Inter is bundled with the app (Fonts/*.ttf, SIL Open Font License) and is the default face.
+    internal const string DefaultFont = "Inter";
+    private static FontFamily Family(string font) =>
+        font == DefaultFont && !Fonts.SystemFontFamilies.Any(f => f.Source == DefaultFont)
+            ? new FontFamily(new Uri("pack://application:,,,/Sputnik;component/Fonts/"), "./#Inter") : new FontFamily(font);
     private static readonly Lazy<string[]> FontNames = new(() =>
         Fonts.SystemFontFamilies.Select(font => font.Source).Append(DefaultFont)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToArray());
@@ -22,8 +26,9 @@ internal static class ThemePalette
     {
         font ??= DefaultFont;
         if (Application.Current?.Resources is not { } resources ||
-            (resources["ThemeFont"] as FontFamily)?.Source == font) return;
-        resources["ThemeFont"] = new FontFamily(font);
+            (resources["ThemeFont"] is FontFamily applied && resources["ThemeFontName"] as string == font)) return;
+        resources["ThemeFontName"] = font;
+        resources["ThemeFont"] = Family(font);
     }
 
     public static void UseTheme(this FrameworkElement element, DependencyProperty property, string role) =>
