@@ -2,6 +2,7 @@ import {bindDatePicker,bindTimePicker,formatDate,formatTime,pickerField} from '.
 import {bindColorPicker} from './components/color-picker.js';
 import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
+import {KINDS,KIND_LABELS,addMany,ageIn,makeDate,nextOccurrence as nextDateOccurrence,parseDateList,validateDates} from './components/personal-dates.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const main = $('#main');
@@ -45,7 +46,7 @@ const id = () => crypto.randomUUID();
 const date = value => new Intl.DateTimeFormat('ru-RU', {dateStyle:'medium',timeStyle:'short'}).format(value);
 const defaultTheme = {name:'Графит',accent:'#a5e4f6',background:'#181c20',surface:'#23292f'};
 let builtins = [];
-const routes = [['home','Главная','house'],['pets','Питомцы','heart-pulse'],['notes','Заметки','notebook-pen'],['favorites','Избранное','bookmark'],['reminders','Напоминания','bell'],['chat','Чат','message-circle'],['settings','Настройки','settings']];
+const routes = [['home','Главная','house'],['pets','Питомцы','heart-pulse'],['notes','Заметки','notebook-pen'],['favorites','Избранное','bookmark'],['reminders','Напоминания','bell'],['dates','Даты','calendar-days'],['chat','Чат','message-circle'],['settings','Настройки','settings']];
 let state = {active:'klyaksa',themed:true,notes:[],favorites:[],reminders:[],messages:[]};
 let pets = builtins;
 let groups = [];
@@ -75,6 +76,7 @@ function save() {
 }
 function go(page, settingsTab = tab) {
   route = page; tab = settingsTab; menu = false; quick = false;
+  if(page==='dates')loadDates().then(()=>{if(route==='dates')render();}).catch(error=>feedback(error.message));
   render(); main.focus({preventScroll:true});
 }
 const activeTheme = () => state.appearanceMode==='custom' && state.customTheme ? state.customTheme :
@@ -339,6 +341,103 @@ function editFavoriteRow(row,item) {
   };
   form.elements.title.focus();
 }
+let datesList=[];
+const monthGenitive=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+async function loadDates() {
+  const list=await call('readData','dates.json');
+  datesList=Array.isArray(list)?list:[];
+}
+async function storeDates(list) {
+  validateDates(list);
+  await call('writeData',{name:'dates.json',value:list});
+  datesList=list;
+}
+function daysWord(count) {
+  const last=count%10, tens=count%100;
+  return last===1&&tens!==11?'день':last>=2&&last<=4&&(tens<12||tens>14)?'дня':'дней';
+}
+function datesPage() {
+  const today=new Date();
+  const start=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  const sorted=[...datesList].sort((a,b)=>nextDateOccurrence(a,today)-nextDateOccurrence(b,today));
+  const page=pageOf(sorted,'dates',pageRows(6,4),item=>{
+    const next=nextDateOccurrence(item,today);
+    const days=Math.round((next-start)/86400000);
+    const age=ageIn(item,next.getFullYear());
+    const when=days===0?'сегодня':days===1?'завтра':'через '+days+' '+daysWord(days);
+    return '<div class="list-row">'+glyph('calendar-days')+'<span class="clip-text" title="'+escape(item.name)+'">'+escape(item.name)+'<small class="muted">'+next.getDate()+' '+monthGenitive[next.getMonth()]+' · '+when+(age!==null?' · '+age+' '+(age%10===1&&age%100!==11?'год':age%10>=2&&age%10<=4&&(age%100<12||age%100>14)?'года':'лет'):'')+'</small></span>'+iconAction('Изменить','edit','data-edit-date="'+escape(item.id)+'"')+'</div>';
+  });
+  return head('Даты',iconAction('Добавить дату','add','class="primary" id="add-date"')+button('Списком','id="import-dates"'))+
+    '<section class="panel list">'+(page.markup||empty('Добавьте день рождения, годовщину или другую ежегодную дату. Год указывать необязательно.'))+'</section>'+page.bar;
+}
+function openDate(existing) {
+  const now=new Date();
+  const item=existing??{id:null,name:'',kind:'birthday',month:now.getMonth()+1,day:now.getDate(),year:null,minute:540,leadDays:[0],leapRule:'feb28'};
+  const clock=String(Math.floor(item.minute/60)).padStart(2,'0')+':'+String(item.minute%60).padStart(2,'0');
+  const leads=[[0,'В день события'],[1,'За день'],[7,'За неделю']];
+  const view=openDialog(existing?'Изменить дату':'Новая дата','<form class="form" id="date-form"><label>Имя или название<input name="name" maxlength="120" required value="'+escape(item.name)+'"></label>'+
+    '<label>Тип<select name="kind">'+KINDS.map(key=>'<option value="'+key+'"'+(key===item.kind?' selected':'')+'>'+KIND_LABELS[key]+'</option>').join('')+'</select></label>'+
+    '<div class="date-fields"><label>День<input name="day" type="number" min="1" max="31" required value="'+item.day+'"></label><label>Месяц<input name="month" type="number" min="1" max="12" required value="'+item.month+'"></label><label>Год<input name="year" type="number" min="1800" max="'+now.getFullYear()+'" placeholder="не обязательно" value="'+(item.year??'')+'"></label></div>'+
+    '<label>Время уведомления<input name="time" type="time" required value="'+clock+'"></label>'+
+    '<section class="toggles">'+leads.map(([days,label])=>'<label><input type="checkbox" name="lead" value="'+days+'"'+(item.leadDays.includes(days)?' checked':'')+'>'+label+'</label>').join('')+'</section>'+
+    '<label>29 февраля в обычном году<select name="leap"><option value="feb28"'+(item.leapRule!=='mar1'?' selected':'')+'>28 февраля</option><option value="mar1"'+(item.leapRule==='mar1'?' selected':'')+'>1 марта</option></select></label>'+
+    '<div class="actions">'+button('Сохранить','class="primary" type="submit"')+(existing?button('Удалить','type="button" id="remove-date"'):'')+'</div></form>');
+  const form=$('#date-form',view);
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try {
+      const [hours,minutes]=form.elements.time.value.split(':').map(Number);
+      const yearText=form.elements.year.value.trim();
+      const leadDays=[...form.querySelectorAll('[name="lead"]:checked')].map(box=>Number(box.value));
+      if(!leadDays.length){feedback('Выберите, когда напоминать.');return;}
+      const next={id:existing?.id??crypto.randomUUID().replace(/-/g,''),name:form.elements.name.value.trim(),kind:form.elements.kind.value,
+        month:Number(form.elements.month.value),day:Number(form.elements.day.value),year:yearText?Number(yearText):null,
+        minute:hours*60+minutes,leadDays,leapRule:form.elements.leap.value};
+      await storeDates([...datesList.filter(x=>x.id!==next.id),next]);
+      closeView();
+    } catch(error){feedback(error.message);}
+  };
+  $('#remove-date',view)?.addEventListener('click',async()=>{
+    try{await storeDates(datesList.filter(x=>x.id!==existing.id));closeView();}catch(error){feedback(error.message);}
+  });
+  form.elements.name.focus();
+}
+function openDateImport() {
+  const view=openDialog('Загрузить списком','<form class="form" id="import-form"><p class="muted">По одному человеку в строке: имя и дата, например «Анна Петрова; 25.12.1990», «Иван — 3 марта», «Мама, 07.09».</p>'+
+    '<textarea name="list" rows="7" maxlength="200000" aria-label="Список дней рождения"></textarea>'+
+    '<label>Или файл со списком<input name="file" type="file" accept=".txt,.csv,text/plain,text/csv"></label>'+
+    '<section class="toggles"><label><input type="checkbox" name="dayBefore">Напомнить также за день до</label></section>'+
+    '<p id="import-summary" role="status" class="muted"></p><div class="actions">'+button('Добавить','class="primary" type="submit" disabled')+'</div></form>');
+  const form=$('#import-form',view), summary=$('#import-summary',view), submit=$('[type="submit"]',form);
+  let parsed=[];
+  function preview() {
+    const {entries,problems}=parseDateList(form.elements.list.value,new Date().getFullYear());
+    parsed=entries;
+    const head=entries.length===0&&problems.length===0?'':'Распознано: '+entries.length+(problems.length?', не распознано: '+problems.length:'');
+    summary.textContent=[head,...problems.slice(0,5).map(p=>'Строка '+p.line+': '+p.reason+' — '+p.text),problems.length>5?'…':''].filter(Boolean).join('\n');
+    summary.style.whiteSpace='pre-line';
+    submit.disabled=entries.length===0;
+  }
+  form.elements.list.addEventListener('input',preview);
+  form.elements.file.addEventListener('change',async()=>{
+    const file=form.elements.file.files[0];
+    if(!file)return;
+    if(file.size>1000000){feedback('Файл слишком большой для списка дат.');return;}
+    form.elements.list.value=await file.text();
+    preview();
+  });
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try {
+      const leads=form.elements.dayBefore.checked?[0,1]:[0];
+      const {list,added}=addMany(datesList,parsed.map(entry=>makeDate(entry,leads)));
+      if(added>0)await storeDates(list);
+      closeView();
+      feedback(added===0?'Все эти люди уже есть в списке.':added<parsed.length?'Добавлено: '+added+'. Остальные уже были в списке.':'Добавлено: '+added+'.');
+    } catch(error){feedback(error.message);}
+  };
+  form.elements.list.focus();
+}
 const minute = 60000;
 const repeatOptions = [
   ['none','Без повтора'], ['5','Каждые 5 минут'], ['10','Каждые 10 минут'],
@@ -588,7 +687,7 @@ function render() {
   settingsLink.innerHTML=glyph('settings')+'<span>Настройки</span>';
   settingsLink.setAttribute('aria-label','Настройки');
   settingsLink.classList.toggle('active',route==='settings');
-  const pages={home,pets:()=>head('Библиотека питомцев')+petList(),notes:notesPage,favorites:favoritesPage,reminders:remindersPage,settings,chat:()=>head('Чат с '+activePet().name)+ '<section class="panel">'+chatFeed()+composer()+'</section>'};
+  const pages={home,pets:()=>head('Библиотека питомцев')+petList(),notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,settings,chat:()=>head('Чат с '+activePet().name)+ '<section class="panel">'+chatFeed()+composer()+'</section>'};
   main.innerHTML=pages[route]();
   bindPetList();
   bindAppearance();
@@ -601,7 +700,7 @@ function render() {
 function renderSection() {
   const movements=desktopMotions.map((name,index)=>button(name,'class="list-row truncate" data-playback="clip" data-index="'+index+'"','play')).join('');
   const pages={
-    notes:notesPage,favorites:favoritesPage,reminders:remindersPage,
+    notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,
     pets:()=>head('Питомцы')+petList(),
     chat:desktopChat,
     quick:desktopQuick,
@@ -629,6 +728,7 @@ async function openSection(section) {
   if(section==='model'||section==='theme') tab=section;
   try {
     if(section==='motion') {desktopMotions=await call('desktopMotions');desktopPlaybackState=(await call('desktopPlaybackState'))??desktopPlaybackState;}
+    if(section==='dates') await loadDates();
     if(section==='manage') autoStart=await call('autoStart');
     if(section==='theme') appearanceFonts=(await call('appearanceFonts'))??appearanceFonts;
     if(section==='sharing') shareChannels=await call('shareChannels');
@@ -1138,6 +1238,7 @@ document.addEventListener('click',async event=>{
     if(d.dismiss){done(d.dismiss,true);return;}
     if(d.snooze){const r=state.reminders.find(x=>x.id===d.snooze);r.scheduled??=r.due;r.due=Date.now()+10*minute;save();render();return;}
     if(d.editFavorite){editFavoriteRow(b.closest('.favorite-row'),state.favorites.find(x=>x.id===d.editFavorite));return;}
+    if(d.editDate){openDate(datesList.find(x=>x.id===d.editDate));return;}
     if(d.editReminder){openReminder(state.reminders.find(x=>x.id===d.editReminder));return;}
     switch (b.id) {
       case 'import-pet': await importPet();break;
@@ -1145,6 +1246,8 @@ document.addEventListener('click',async event=>{
       case 'add-share-channel':editShareChannel(shareChannels.length);break;
       case 'add-favorite':openFavorite();break;
       case 'add-reminder':openReminder();break;
+      case 'add-date':openDate();break;
+      case 'import-dates':openDateImport();break;
       case 'add-note': {
         const note={id:id(),title:'',body:'',pinned:false};
         currentNote=note.id;noteEditing=true;window.noteQuery='';pageNumbers.delete('notes');state.notes.unshift(note);save();render();$('#note-title').focus();break;
@@ -1194,7 +1297,7 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.pet-dropdown'))closePetList();});
 window.addEventListener('pagehide',()=>{if(saveTimer)save();});
 window.addEventListener('resize',()=>{
-  if(!subpage&&!noteEditing&&['chat','quick','favorites','notes','reminders','motion','pets'].includes(desktopSection))
+  if(!subpage&&!noteEditing&&['chat','quick','favorites','notes','reminders','dates','motion','pets'].includes(desktopSection))
     renderSection();
 });
 try {

@@ -287,3 +287,6 @@ dialog .page-head{margin-bottom:18px}
 input[type=range]:focus-visible{outline:none}
 input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
 @media(prefers-reduced-motion:no-preference){.compact main{animation:panel-in .14s ease-out}@keyframes panel-in{from{opacity:.65;transform:translateY(3px)}to{opacity:1;transform:none}}}
+.date-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--background);color:var(--field-ink)}
+.compact .date-fields{gap:6px}

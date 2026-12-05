@@ -41,6 +41,10 @@ enum MacBridge {
             state["messages"] = store.readWorkspace()["messages"] ?? []
             try store.writeWorkspace(state)
             app.refreshPet()
+        case "readData":
+            return try store.readFeature(payload as? String ?? "")
+        case "writeData":
+            try store.writeFeature(values["name"] as? String ?? "", values["value"])
         case "appearanceFonts":
             return NSFontManager.shared.availableFontFamilies.sorted()
         case "autoStart":

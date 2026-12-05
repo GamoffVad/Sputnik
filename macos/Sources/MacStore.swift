@@ -45,6 +45,24 @@ final class MacStore {
 
     func writeWorkspace(_ value: [String: Any]) throws { try write(value, to: workspace) }
 
+    /// Data files shared in format with the Windows app; the web UI reads and writes them whole.
+    static let featureFiles: Set<String> = ["dates.json"]
+
+    func readFeature(_ name: String) throws -> Any {
+        guard Self.featureFiles.contains(name) else { throw MacError("Недопустимое имя файла данных.") }
+        guard let data = try? Data(contentsOf: dataDirectory.appendingPathComponent(name)),
+              let value = try? JSONSerialization.jsonObject(with: data) else { return [Any]() }
+        return value
+    }
+
+    func writeFeature(_ name: String, _ value: Any?) throws {
+        guard Self.featureFiles.contains(name) else { throw MacError("Недопустимое имя файла данных.") }
+        guard let value, JSONSerialization.isValidJSONObject(value) else { throw MacError("Некорректные данные.") }
+        let bytes = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+        guard bytes.count <= 8_000_000 else { throw MacError("Локальные данные слишком велики.") }
+        try bytes.write(to: dataDirectory.appendingPathComponent(name), options: .atomic)
+    }
+
     func readSettings(_ name: String) -> [String: Any] { read(dataDirectory.appendingPathComponent(name)) ?? [:] }
 
     func writeSettings(_ value: [String: Any], name: String) throws {
