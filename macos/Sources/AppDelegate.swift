@@ -198,6 +198,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Section("reminders", "Напоминания", "bell"),
         Section("dates", "Дни рождения и даты", "calendar"),
         Section("tools", "Инструменты", "wrench.and.screwdriver"),
+        Section("guide", "Инструкция", "book"),
         Section("motion", "Движения", "play"),
         Section("pets", "Питомцы", "pawprint"),
         Section("theme", "Внешний вид", "paintpalette"),
@@ -537,7 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let heights: [String: CGFloat] = [
             "notes": 376, "model": 430, "theme": 540, "motion": 390, "pets": 390, "manage": 330,
-            "chat": 465, "favorites": 446, "reminders": 420, "dates": 440, "tools": 440, "sharing": 400,
+            "chat": 465, "favorites": 446, "reminders": 420, "dates": 440, "tools": 440, "guide": 460, "sharing": 400,
         ]
         let screen = pet.window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
         let size = CGSize(width: min(490, (screen?.width ?? 520)-24),

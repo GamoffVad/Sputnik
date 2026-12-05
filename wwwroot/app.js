@@ -55,7 +55,7 @@ const id = () => crypto.randomUUID();
 const date = value => new Intl.DateTimeFormat('ru-RU', {dateStyle:'medium',timeStyle:'short'}).format(value);
 const defaultTheme = {name:'Графит',accent:'#a5e4f6',background:'#181c20',surface:'#23292f'};
 let builtins = [];
-const routes = [['home','Главная','house'],['pets','Питомцы','heart-pulse'],['notes','Заметки','notebook-pen'],['favorites','Избранное','bookmark'],['reminders','Напоминания','bell'],['dates','Даты','calendar-days'],['tools','Инструменты','wrench'],['chat','Чат','message-circle'],['settings','Настройки','settings']];
+const routes = [['home','Главная','house'],['pets','Питомцы','heart-pulse'],['notes','Заметки','notebook-pen'],['favorites','Избранное','bookmark'],['reminders','Напоминания','bell'],['dates','Даты','calendar-days'],['tools','Инструменты','wrench'],['guide','Инструкция','book-open'],['chat','Чат','message-circle'],['settings','Настройки','settings']];
 let state = {active:'klyaksa',themed:true,notes:[],favorites:[],reminders:[],messages:[]};
 let pets = builtins;
 let groups = [];
@@ -86,6 +86,7 @@ function save() {
 function go(page, settingsTab = tab) {
   route = page; tab = settingsTab; menu = false; quick = false;
   if(page==='tools')toolPage=null;
+  if(page==='guide'&&!guide)loadGuide().then(()=>{if(route==='guide')render();}).catch(error=>feedback(error.message));
   if(page==='dates')loadDates().then(()=>{if(route==='dates')render();}).catch(error=>feedback(error.message));
   render(); main.focus({preventScroll:true});
 }
@@ -560,6 +561,27 @@ async function refreshFocus() {
   $('#focus-time',main).textContent=clockText(focusRemaining());
 }
 const form_focused=()=>Boolean(document.activeElement?.closest('#focus-form'));
+let guide=null;
+async function loadGuide() {
+  if(guide)return;
+  guide=(await fetch('assets/guide.json').then(res=>res.json())).chapters;
+}
+function guidePage() {
+  if(!guide)return head('Инструкция')+empty('Загружаю…');
+  const chapter=(item,index)=>{
+    const rows=[];let bullets=[];
+    const flush=()=>{if(bullets.length){rows.push('<ul>'+bullets.map(text=>'<li>'+escape(text)+'</li>').join('')+'</ul>');bullets=[];}};
+    for(const paragraph of item.text){
+      if(paragraph.startsWith('•'))bullets.push(paragraph.slice(1).trim());
+      else{flush();rows.push('<p>'+escape(paragraph)+'</p>');}
+    }
+    flush();
+    return '<section class="guide-chapter" id="guide-'+index+'"><h2>'+escape(item.title)+'</h2>'+rows.join('')+'</section>';
+  };
+  return head('Инструкция')+'<p class="muted">Подробное описание приложения. Прокручивайте вниз или выберите раздел.</p>'+
+    '<nav class="guide-index" aria-label="Разделы инструкции">'+guide.map((item,index)=>'<button type="button" class="subtle" data-guide-chapter="'+index+'">'+escape(item.title)+'</button>').join('')+'</nav>'+
+    guide.map(chapter).join('');
+}
 const minute = 60000;
 const repeatOptions = [
   ['none','Без повтора'], ['5','Каждые 5 минут'], ['10','Каждые 10 минут'],
@@ -809,7 +831,7 @@ function render() {
   settingsLink.innerHTML=glyph('settings')+'<span>Настройки</span>';
   settingsLink.setAttribute('aria-label','Настройки');
   settingsLink.classList.toggle('active',route==='settings');
-  const pages={home,pets:()=>head('Библиотека питомцев')+petList(),notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,tools:toolsPage,settings,chat:()=>head('Чат с '+activePet().name)+ '<section class="panel">'+chatFeed()+composer()+'</section>'};
+  const pages={home,pets:()=>head('Библиотека питомцев')+petList(),notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,tools:toolsPage,guide:guidePage,settings,chat:()=>head('Чат с '+activePet().name)+ '<section class="panel">'+chatFeed()+composer()+'</section>'};
   main.innerHTML=pages[route]();
   bindPetList();
   bindAppearance();
@@ -824,7 +846,7 @@ function render() {
 function renderSection() {
   const movements=desktopMotions.map((name,index)=>button(name,'class="list-row truncate" data-playback="clip" data-index="'+index+'"','play')).join('');
   const pages={
-    notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,tools:toolsPage,
+    notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,tools:toolsPage,guide:guidePage,
     pets:()=>head('Питомцы')+petList(),
     chat:desktopChat,
     quick:desktopQuick,
@@ -855,6 +877,7 @@ async function openSection(section) {
   try {
     if(section==='motion') {desktopMotions=await call('desktopMotions');desktopPlaybackState=(await call('desktopPlaybackState'))??desktopPlaybackState;}
     if(section==='dates') await loadDates();
+    if(section==='guide') await loadGuide();
     toolPage=null;
     if(section==='manage') autoStart=await call('autoStart');
     if(section==='theme') appearanceFonts=(await call('appearanceFonts'))??appearanceFonts;
@@ -1367,6 +1390,7 @@ document.addEventListener('click',async event=>{
     if(d.snoozeMenu){snoozeOpen=!snoozeOpen;showNotice();return;}
     if(d.snooze){const r=state.reminders.find(x=>x.id===d.snooze);if(r){applyAction(r,d.command??'snooze:10',Date.now());snoozeOpen=false;noticeId=null;dismissed.delete(r.id);save();render();}return;}
     if(d.editFavorite){editFavoriteRow(b.closest('.favorite-row'),state.favorites.find(x=>x.id===d.editFavorite));return;}
+    if(d.guideChapter!==undefined){document.getElementById('guide-'+d.guideChapter)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return;}
     if(d.tool!==undefined){await openTool(d.tool);return;}
     if(d.calMode){calMode=d.calMode;render();return;}
     if('calToday' in d){calDay=new Date();calMode='day';render();return;}
@@ -1433,7 +1457,7 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.pet-dropdown'))closePetList();});
 window.addEventListener('pagehide',()=>{if(saveTimer)save();});
 window.addEventListener('resize',()=>{
-  if(!subpage&&!noteEditing&&['chat','quick','favorites','notes','reminders','dates','tools','motion','pets'].includes(desktopSection))
+  if(!subpage&&!noteEditing&&['chat','quick','favorites','notes','reminders','dates','tools','guide','motion','pets'].includes(desktopSection))
     renderSection();
 });
 try {
