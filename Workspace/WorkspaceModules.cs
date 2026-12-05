@@ -142,7 +142,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                     string created = await Task.Run(() => new GitHubSettings("", "", "", secret).CreateRepo("sputnik-data"));
                     repo.Items.Insert(0, created);
                     repo.Text = created;
-                    repoStatus.Text = "Создан приватный репозиторий " + created + ".";
+                    repoStatus.Text = "Репозиторий " + created + " готов. Нажмите «Сохранить».";
                 }
                 catch (Exception error) { repoStatus.Text = error.Message; }
             })));

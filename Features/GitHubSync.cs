@@ -114,14 +114,22 @@ internal sealed record GitHubSettings(string Repo, string Branch, string Folder,
         name = name.Trim();
         if (!Regex.IsMatch(name, @"^[A-Za-z0-9._-]{1,100}$"))
             throw new InvalidOperationException("Название репозитория: латинские буквы, цифры, точка, дефис и подчёркивание.");
-        var body = new JsonObject { ["name"] = name, ["private"] = true, ["description"] = "Данные синхронизации приложения Спутник", ["auto_init"] = true };
-        try
+        string login;
+        using (var who = Send(HttpMethod.Get, "https://api.github.com/user"))
         {
-            using var response = Send(HttpMethod.Post, "https://api.github.com/user/repos", body: body.ToJsonString());
-            return JsonNode.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())?["full_name"]?.ToString()
-                ?? throw new InvalidDataException("Неожиданный ответ GitHub.");
+            login = JsonNode.Parse(who.Content.ReadAsStringAsync().GetAwaiter().GetResult())?["login"]?.ToString() ?? "";
+            if (!who.Headers.TryGetValues("X-OAuth-Scopes", out var scopes))
+                throw new InvalidOperationException("Токен нового типа (fine-grained) не может создавать репозитории. Создайте классический токен кнопкой ① или создайте репозиторий на github.com/new и выберите его в списке.");
+            if (!string.Join(",", scopes).Split(',').Select(s => s.Trim()).Contains("repo"))
+                throw new InvalidOperationException("У токена нет права repo. Создайте токен заново кнопкой ① и не снимайте галочку repo.");
         }
-        catch (InvalidOperationException reason) { throw new InvalidOperationException("Не удалось создать репозиторий: " + reason.Message + " Нужен классический токен со scope repo, либо имя sputnik-data уже занято. Можно создать репозиторий на github.com/new и выбрать его в списке."); }
+        using (var existing = Send(HttpMethod.Get, "https://api.github.com/repos/" + login + "/" + name))
+            if (existing.StatusCode != HttpStatusCode.NotFound)
+                return login + "/" + name;
+        var body = new JsonObject { ["name"] = name, ["private"] = true, ["description"] = "Данные синхронизации приложения Спутник", ["auto_init"] = true };
+        using var response = Send(HttpMethod.Post, "https://api.github.com/user/repos", body: body.ToJsonString());
+        return JsonNode.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())?["full_name"]?.ToString()
+            ?? throw new InvalidDataException("Неожиданный ответ GitHub.");
     }
 
     internal string Test()
