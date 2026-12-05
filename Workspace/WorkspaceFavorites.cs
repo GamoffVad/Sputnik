@@ -82,11 +82,19 @@ public partial class MainWindow
                 Data = Geometry.Parse("M2 3V4 M6 3V4 M2 7V8 M6 7V8 M2 11V12 M6 11V12"),
                 Width = 8, Height = 14, StrokeThickness = 2, Stretch = Stretch.Uniform,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-                Margin = new Thickness(7, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.SizeAll
+                VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center
             };
             grip.UseTheme(System.Windows.Shapes.Shape.StrokeProperty, "Muted");
-            DockPanel.SetDock(grip, Dock.Left);
-            row.Children.Insert(3, grip);
+            // The whole strip is the handle: a transparent border is hit-testable, a thin stroke alone is not.
+            var gripZone = new Border
+            {
+                Child = grip, Width = 32, Background = Brushes.Transparent, CornerRadius = new CornerRadius(6),
+                Margin = new Thickness(2, 2, 0, 2), Cursor = Cursors.SizeAll, ToolTip = "Перетащите, чтобы изменить порядок"
+            };
+            gripZone.MouseEnter += (_, _) => gripZone.SetResourceReference(Border.BackgroundProperty, "ThemeHover");
+            gripZone.MouseLeave += (_, _) => gripZone.Background = Brushes.Transparent;
+            DockPanel.SetDock(gripZone, Dock.Left);
+            row.Children.Insert(3, gripZone);
             var surface = new Border { Child = row, CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 0, 0, 3), MinHeight = 40,
                 BorderThickness = new Thickness(1), BorderBrush = Brushes.Transparent, AllowDrop = true };
             surface.UseTheme(Border.BackgroundProperty, "Field");
