@@ -2,6 +2,7 @@ import {bindDatePicker,bindTimePicker,formatDate,formatTime,pickerField} from '.
 import {bindColorPicker} from './components/color-picker.js';
 import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
+import {addTask,deleteTask,formatTemperature,parseCities,readWeather,sameCity,toggleTask,validCity,weatherDescription} from './components/modules.js';
 import {parseQuickCommand,previewText} from './components/quick-command.js';
 import {SNAPSHOT_FILES,createProfile,deleteProfile,loadProfiles,renameProfile,switchProfile} from './components/profiles.js';
 import {SNOOZE_CHOICES,applyAction,dueReminder,isQuiet,nextOccurrence,soundOn} from './components/reminder-rules.js';
@@ -452,7 +453,7 @@ function openDateImport() {
   form.elements.list.focus();
 }
 let toolPage=null, calDay=new Date(), calMode='day', focusState=null, notifySettings={};
-const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['commands','Быстрые команды','Заметки, напоминания и таймер обычным текстом','message-circle'],['focus','Фокус','Рабочие интервалы и перерывы','timer'],['profiles','Профили','Отдельные заметки, избранное и сочетания клавиш','users']];
+const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['commands','Быстрые команды','Заметки, напоминания и таймер обычным текстом','message-circle'],['focus','Фокус','Рабочие интервалы и перерывы','timer'],['profiles','Профили','Отдельные заметки, избранное и сочетания клавиш','users'],['modules','Модули','Погода, ближайшие события и задачи','cloud-sun']];
 const weekdayNames=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 const dayInput=value=>value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0');
 async function loadToolData() {
@@ -465,13 +466,13 @@ async function openTool(name) {
   toolPage=name||null;
   if(toolPage==='notes'){toolPage=null;go('notes');return;}
   if(toolPage==='dates'){toolPage=null;go('dates');return;}
-  try {await loadToolData();if(toolPage==='profiles')await loadProfileData();} catch(error){feedback(error.message);}
+  try {await loadToolData();if(toolPage==='profiles')await loadProfileData();if(toolPage==='modules')await loadModulesData();} catch(error){feedback(error.message);}
   render();
   main.scrollTop=0;
 }
 function toolsPage() {
   if(!toolPage)return head('Инструменты')+'<div class="list">'+toolTiles.map(([key,title,detail,icon])=>'<button class="list-row" data-tool="'+key+'">'+glyph(icon)+'<span>'+escape(title)+'<small class="muted">'+escape(detail)+'</small></span></button>').join('')+'</div>';
-  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage,commands:commandsPage,profiles:profilesPage};
+  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage,commands:commandsPage,profiles:profilesPage,modules:modulesPage};
   const titles=Object.fromEntries(toolTiles.map(([key,title])=>[key,title]));
   return head(titles[toolPage]??'Инструменты',iconAction('Назад','back','data-tool=""'))+(pages[toolPage]??(()=>''))();
 }
@@ -688,6 +689,74 @@ function bindProfiles() {
       render();
     } catch(error){feedback(error.message);}
   };
+}
+let modulesData={}, tasksList=[], weatherFound=[], weatherStatus='';
+async function loadModulesData() {
+  const [modules,tasks]=await Promise.all([call('readData','modules.json'),call('readData','tasks.json')]);
+  modulesData=isPlain(modules)?modules:{};
+  tasksList=Array.isArray(tasks)?tasks:[];
+}
+const storeModules=value=>call('writeData',{name:'modules.json',value}).then(()=>{modulesData=value;});
+const storeTasks=value=>call('writeData',{name:'tasks.json',value}).then(()=>{tasksList=value;});
+function modulesPage() {
+  const toggle=(key,title)=>'<label class="module-toggle"><input type="checkbox" data-module="'+key+'"'+(modulesData[key]===true?' checked':'')+'>'+title+'</label>';
+  let html='<p class="muted">Включите нужные модули. Погода обращается к Open-Meteo только после включения и выбора города.</p>'+toggle('weather','Погода');
+  if(modulesData.weather===true){
+    html+='<section class="panel stack"><form class="form" id="weather-form"><label>Поиск города<input name="city" maxlength="120" placeholder="Город для погоды"></label>'+button('Найти город','type="submit"')+'</form>'+
+      '<p class="muted" id="weather-status" role="status">'+escape(weatherStatus)+'</p><div class="list">'+weatherFound.map((city,index)=>button(city.name,'class="list-row" data-weather-city="'+index+'"')).join('')+'</div>';
+    if(validCity(modulesData.city))html+='<h2 class="accent-text">'+escape(modulesData.city.name)+'</h2><p id="weather-reading" style="white-space:pre-line">Загрузка погоды…</p><div class="actions">'+button('Обновить погоду','id="weather-refresh"')+button('Данные Open-Meteo','data-open-meteo')+'</div>';
+    html+='</section>';
+  }
+  html+=toggle('calendar','Ближайшие события');
+  if(modulesData.calendar===true){
+    const start=new Date();
+    const next=state.reminders.filter(r=>!r.done&&Number.isFinite(r.due)&&r.due>=0).sort((a,b)=>a.due-b.due).slice(0,5);
+    const dates=[...datesList].sort((a,b)=>nextDateOccurrence(a,start)-nextDateOccurrence(b,start)).slice(0,3);
+    html+='<section class="panel list">'+next.map(r=>'<button class="list-row" data-edit-reminder="'+escape(r.id)+'">'+glyph('bell')+'<span>'+escape(r.title)+'<small class="muted">'+date(r.due)+'</small></span></button>').join('')+
+      dates.map(d=>{const when=nextDateOccurrence(d,start);return '<button class="list-row" data-edit-date="'+escape(d.id)+'">'+glyph('calendar-days')+'<span>'+escape(d.name)+'<small class="muted">'+String(when.getDate()).padStart(2,'0')+'.'+String(when.getMonth()+1).padStart(2,'0')+'</small></span></button>';}).join('')+
+      (next.length+dates.length===0?empty('Ближайших событий нет.'):'')+'</section>'+button('Весь календарь','data-tool="calendar"');
+  }
+  html+=toggle('tasks','Задачи');
+  if(modulesData.tasks===true){
+    html+='<form class="form" id="task-form"><label>Новая задача<input name="title" maxlength="200" placeholder="Новая задача"></label>'+button('Добавить задачу','class="primary" type="submit"')+'</form><section class="panel list">'+
+      [...tasksList].sort((a,b)=>Number(a.done)-Number(b.done)).map(task=>'<div class="list-row"><span class="clip-text">'+escape(task.title)+'<small class="muted">'+(task.done?'Выполнено':'В работе')+'</small></span>'+
+        button(task.done?'Вернуть':'Готово','data-task-toggle="'+escape(task.id)+'"')+button('Удалить','data-task-delete="'+escape(task.id)+'"')+'</div>').join('')+(tasksList.length?'':empty('Задач пока нет.'))+'</section>';
+  }
+  return html;
+}
+async function updateWeather(force) {
+  const target=$('#weather-reading',main);
+  if(!target)return;
+  try {
+    const cache=await call('readData','weather-cache.json');
+    const {reading,cache:fresh}=await readWeather({settings:modulesData,cache:isPlain(cache)?cache:{},force,
+      fetchForecast:city=>call('weatherFetch',{kind:'forecast',latitude:city.latitude,longitude:city.longitude})});
+    if(fresh&&sameCity(modulesData.city,(await call('readData','modules.json')).city))await call('writeData',{name:'weather-cache.json',value:fresh});
+    const live=$('#weather-reading',main);
+    if(!live)return;
+    if(!reading){live.textContent='Выберите город.';return;}
+    const when=new Date(reading.updated);
+    live.textContent=formatTemperature(reading.temperature)+' · '+weatherDescription(reading.code)+'\nВетер '+Math.round(reading.wind*10)/10+' м/с\nОбновлено '+String(when.getDate()).padStart(2,'0')+'.'+String(when.getMonth()+1).padStart(2,'0')+' '+formatTime(when)+(reading.status?'\n'+reading.status:'');
+  } catch(error){const live=$('#weather-reading',main);if(live)live.textContent=error.message;}
+}
+function bindModules() {
+  const weather=$('#weather-form',main);
+  if(weather)weather.onsubmit=async event=>{
+    event.preventDefault();
+    const status=$('#weather-status',main);
+    status.textContent='Поиск…';
+    try {
+      weatherFound=parseCities(await call('weatherFetch',{kind:'search',name:weather.elements.city.value}));
+      weatherStatus=weatherFound.length===0?'Город не найден. Уточните название.':'Выберите город:';
+    } catch(error){weatherFound=[];weatherStatus=error.message;}
+    render();
+  };
+  const tasks=$('#task-form',main);
+  if(tasks)tasks.onsubmit=async event=>{
+    event.preventDefault();
+    try{await storeTasks(addTask(tasksList,tasks.elements.title.value));render();}catch(error){feedback(error.message);}
+  };
+  if($('#weather-reading',main))updateWeather(false);
 }
 const minute = 60000;
 const repeatOptions = [
@@ -947,6 +1016,7 @@ function render() {
   bindFocus();
   bindCommands();
   bindProfiles();
+  bindModules();
   draw($('#active-sprite'),activePet().animations[motion],true);
   for(const feed of main.querySelectorAll('.feed')) feed.scrollTop=feed.scrollHeight;
   showNotice();
@@ -973,6 +1043,7 @@ function renderSection() {
   bindFocus();
   bindCommands();
   bindProfiles();
+  bindModules();
   showNotice();
 }
 
@@ -1468,6 +1539,7 @@ document.addEventListener('input',event=>{
     const search=$('#note-search');search.focus();search.setSelectionRange(caret,caret);
   }
   if(input.id==='calendar-date'&&input.value){const [y,m,d]=input.value.split('-').map(Number);calDay=new Date(y,m-1,d);render();return;}
+  if(input.dataset.module){storeModules({...modulesData,[input.dataset.module]:input.checked}).then(()=>{if(input.dataset.module==='weather')weatherFound=[];render();}).catch(error=>feedback(error.message));return;}
   if(input.id==='theme-toggle'){state.themed=input.checked;state.appearanceMode=input.checked?'pet':'default';save();render();}
   if(input.id==='autostart')call('setAutoStart',input.checked).then(()=>{autoStart=input.checked;}).catch(error=>{input.checked=autoStart;feedback(error.message);});
 });
@@ -1503,6 +1575,11 @@ document.addEventListener('click',async event=>{
     if(d.editFavorite){editFavoriteRow(b.closest('.favorite-row'),state.favorites.find(x=>x.id===d.editFavorite));return;}
     if(d.guideChapter!==undefined){document.getElementById('guide-'+d.guideChapter)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});return;}
     if(Object.keys(d).some(key=>key.startsWith('profile'))){await profileAction(d,b);return;}
+    if(d.weatherCity!==undefined){const city=weatherFound[Number(d.weatherCity)];if(city){await storeModules({...modulesData,city});weatherFound=[];weatherStatus='';render();}return;}
+    if(d.taskToggle!==undefined){await storeTasks(toggleTask(tasksList,d.taskToggle));render();return;}
+    if(d.taskDelete!==undefined){await storeTasks(deleteTask(tasksList,d.taskDelete));render();return;}
+    if('openMeteo' in d){await call('open',{kind:'site',target:'https://open-meteo.com/'});return;}
+    if(d.weatherRefresh!==undefined||b.id==='weather-refresh'){await updateWeather(true);return;}
     if(d.tool!==undefined){await openTool(d.tool);return;}
     if(d.calMode){calMode=d.calMode;render();return;}
     if('calToday' in d){calDay=new Date();calMode='day';render();return;}

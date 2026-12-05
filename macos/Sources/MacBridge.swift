@@ -45,6 +45,8 @@ enum MacBridge {
             return try store.readFeature(payload as? String ?? "")
         case "writeData":
             try store.writeFeature(values["name"] as? String ?? "", values["value"])
+        case "weatherFetch":
+            return try await weatherFetch(values)
         case "createNote":
             try app.createNote(payload as? String ?? "")
         case "profileSync":
@@ -126,6 +128,39 @@ enum MacBridge {
             throw MacError("Неизвестное действие.")
         }
         return nil
+    }
+
+    /// Open-Meteo requests for the weather module; the web page cannot reach the network itself.
+    private static func weatherFetch(_ values: [String: Any]) async throws -> Any {
+        var components: URLComponents
+        switch values["kind"] as? String {
+        case "search":
+            let name = (values["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (2...120).contains(name.count) else { throw MacError("Введите название города от 2 до 120 символов.") }
+            components = URLComponents(string: "https://geocoding-api.open-meteo.com/v1/search")!
+            components.queryItems = [URLQueryItem(name: "name", value: name), URLQueryItem(name: "count", value: "5"),
+                                     URLQueryItem(name: "language", value: "ru"), URLQueryItem(name: "format", value: "json")]
+        case "forecast":
+            guard let latitude = (values["latitude"] as? NSNumber)?.doubleValue,
+                  let longitude = (values["longitude"] as? NSNumber)?.doubleValue,
+                  (-90.0...90.0).contains(latitude), (-180.0...180.0).contains(longitude) else {
+                throw MacError("Выберите город заново.")
+            }
+            components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
+            components.queryItems = [URLQueryItem(name: "latitude", value: String(latitude)), URLQueryItem(name: "longitude", value: String(longitude)),
+                                     URLQueryItem(name: "current", value: "temperature_2m,weather_code,wind_speed_10m"),
+                                     URLQueryItem(name: "wind_speed_unit", value: "ms"), URLQueryItem(name: "timezone", value: "auto"),
+                                     URLQueryItem(name: "forecast_days", value: "1")]
+        default:
+            throw MacError("Неизвестный запрос погоды.")
+        }
+        guard let url = components.url else { throw MacError("Неверный запрос погоды.") }
+        let (data, response) = try await session.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200, data.count <= 1_000_000,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw MacError("Не удалось загрузить погоду. Проверьте подключение и попробуйте ещё раз.")
+        }
+        return json
     }
 
     static func open(kind: String, target: String) throws {
