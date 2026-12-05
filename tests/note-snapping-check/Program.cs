@@ -84,6 +84,7 @@ static class Program
             Equal(Propose(second,raw),wanted,"Native WM_MOVING hook not applied");
             var capture=new Rect(stationary.Right+Math.Round(14*dpi.M11),stationary.Top+Math.Round(10*dpi.M22),raw.Width,raw.Height);
             Equal(Propose(second,capture),wanted,"Wider magnetic capture did not engage");
+var wa=SystemParameters.WorkArea;            var edgeRect=new Rect(Math.Round(wa.Left*dpi.M11)+2,Math.Round((wa.Top+wa.Height/2+150)*dpi.M22),raw.Width,raw.Height);            var edgeSnap=Propose(second,edgeRect);            Assert(Math.Abs(edgeSnap.X-(Math.Round(wa.Left*dpi.M11)+Math.Round(8*dpi.M11)))<=1.5,"Screen edge inset missing: "+edgeSnap.X);
             Equal(Bounds(first),stationary,"Neighbour moved");
             first.Hide();Pump();Equal(Propose(second,raw),raw,"Hidden note still attracts");
             first.Show();Pump();

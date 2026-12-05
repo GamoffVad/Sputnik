@@ -9,6 +9,8 @@ namespace Sputnik;
 internal static class NoteSnapping
 {
     internal const double CaptureDistance = 12, ReleaseDistance = 20;
+    // A note docked to a screen edge keeps this small gap from it.
+    internal const double ScreenInset = 8;
     private enum SpanMode { BothCards, Overlap, WorkArea }
     private readonly record struct Guide(int Position, int Start, int End, SpanMode Span = SpanMode.BothCards);
     private readonly record struct Snap(int Shift, Guide Guide);
@@ -119,6 +121,7 @@ internal static class NoteSnapping
             {
                 var scale = source.CompositionTarget.TransformToDevice;
                 int gap = (int)Math.Round(4 * scale.M11);
+                int edge = (int)Math.Round(ScreenInset * scale.M11);
                 int reach = (int)Math.Round(CaptureDistance * scale.M11);
                 int release = (int)Math.Round(ReleaseDistance * scale.M11);
                 if ((System.Windows.Input.Keyboard.Modifiers & System.Windows.Input.ModifierKeys.Alt) != 0)
@@ -146,11 +149,11 @@ internal static class NoteSnapping
                 if (DesktopMonitor.TryWorkArea(monitor, out var work))
                 {
                     if (!resizing)
-                        ConsiderX(work.Left - moving.Left, directionX, new Guide(work.Left, work.Top, work.Bottom, SpanMode.WorkArea));
-                    ConsiderX(work.Right - moving.Right, directionX, new Guide(work.Right - 1, work.Top, work.Bottom, SpanMode.WorkArea));
+                        ConsiderX(work.Left + edge - moving.Left, directionX, new Guide(work.Left + edge, work.Top, work.Bottom, SpanMode.WorkArea));
+                    ConsiderX(work.Right - edge - moving.Right, directionX, new Guide(work.Right - edge - 1, work.Top, work.Bottom, SpanMode.WorkArea));
                     if (!resizing)
-                        ConsiderY(work.Top - moving.Top, directionY, new Guide(work.Top, work.Left, work.Right, SpanMode.WorkArea));
-                    ConsiderY(work.Bottom - moving.Bottom, directionY, new Guide(work.Bottom - 1, work.Left, work.Right, SpanMode.WorkArea));
+                        ConsiderY(work.Top + edge - moving.Top, directionY, new Guide(work.Top + edge, work.Left, work.Right, SpanMode.WorkArea));
+                    ConsiderY(work.Bottom - edge - moving.Bottom, directionY, new Guide(work.Bottom - edge - 1, work.Left, work.Right, SpanMode.WorkArea));
                 }
 
                 foreach (var other in notes)
