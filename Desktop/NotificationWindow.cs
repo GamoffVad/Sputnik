@@ -3,6 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 
 namespace Sputnik;
@@ -11,7 +12,7 @@ namespace Sputnik;
 internal sealed class NotificationWindow : Window
 {
     internal NotificationWindow(string heading, string message, string? detail, Action<string> act,
-        Action? open = null, string openLabel = "Открыть заметку")
+        Action? open = null, string openLabel = "Открыть заметку", DateTime? dueTime = null)
     {
         Title = heading + " Спутника";
         Width = 328;
@@ -45,6 +46,17 @@ internal sealed class NotificationWindow : Window
             VerticalAlignment = VerticalAlignment.Center
         };
         bell.UseTheme(Shape.StrokeProperty, "Accent");
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            // The bell gently rings (swings) while the notice is open.
+            var swing = new RotateTransform();
+            bell.RenderTransformOrigin = new Point(.5, .1);
+            bell.RenderTransform = swing;
+            var ring = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+            foreach (var (ms, value) in new[] { (0, 0d), (120, 16d), (280, -14d), (440, 10d), (600, -6d), (760, 0d), (2200, 0d) })
+                ring.KeyFrames.Add(new LinearDoubleKeyFrame(value, TimeSpan.FromMilliseconds(ms)));
+            swing.BeginAnimation(RotateTransform.AngleProperty, ring);
+        }
         DockPanel.SetDock(bell, Dock.Left);
         header.Children.Add(bell);
         var label = new TextBlock { Text = heading, FontSize = 12, FontWeight = FontWeights.SemiBold,
@@ -64,6 +76,18 @@ internal sealed class NotificationWindow : Window
                 MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 7, 0, 0) };
             subtitle.UseTheme(TextBlock.ForegroundProperty, "Muted");
             content.Children.Add(subtitle);
+            if (dueTime is { } due)
+            {
+                void Refresh()
+                {
+                    int late = (int)(DateTime.Now - due).TotalMinutes;
+                    subtitle.Text = late < 1 ? detail : detail + " · просрочено на " + (late < 60 ? late + " мин" : late / 60 + " ч " + late % 60 + " мин");
+                }
+                var tick = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
+                tick.Tick += (_, _) => { Refresh(); FitContent(); };
+                Closed += (_, _) => tick.Stop();
+                tick.Start();
+            }
         }
 
         var error = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12,
@@ -95,18 +119,34 @@ internal sealed class NotificationWindow : Window
         var actions = new Grid { Margin = new Thickness(0, 10, 0, 0) };
         actions.ColumnDefinitions.Add(new ColumnDefinition());
         actions.ColumnDefinitions.Add(new ColumnDefinition());
-        foreach (var (caption, command, column) in new[] { ("Готово", "done", 0), ("На 10 мин", "snooze", 1) })
+        var done = new Button { Content = "Готово", Height = 30, Margin = new Thickness(0, 0, 5, 0) };
+        done.SetResourceReference(StyleProperty, "SputnikPrimaryButton");
+        AutomationProperties.SetName(done, "Готово");
+        done.Click += (_, _) => Run(() => act("done"), true);
+        actions.Children.Add(done);
+        var later = new Button { Content = "Отложить  ▾", Height = 30, Margin = new Thickness(5, 0, 0, 0) };
+        AutomationProperties.SetName(later, "Отложить");
+        var menu = new ContextMenu { PlacementTarget = later, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+        menu.SetResourceReference(StyleProperty, "SputnikContextMenu");
+        foreach (var (caption, command) in new[] { ("На 5 минут", "snooze:5"), ("На 10 минут", "snooze:10"), ("На 30 минут", "snooze:30"),
+            ("На 1 час", "snooze:60"), ("Завтра в это время", "snooze:1440") })
         {
-            var button = new Button { Content = caption, Height = 30,
-                Margin = column == 0 ? new Thickness(0, 0, 5, 0) : new Thickness(5, 0, 0, 0) };
-            if (column == 0) button.SetResourceReference(StyleProperty, "SputnikPrimaryButton");
-            AutomationProperties.SetName(button, caption);
-            button.Click += (_, _) => Run(() => act(command), true);
-            Grid.SetColumn(button, column);
-            actions.Children.Add(button);
+            var item = new MenuItem { Header = caption };
+            item.Click += (_, _) => Run(() => act(command), true);
+            menu.Items.Add(item);
         }
+        later.Tag = menu;
+        later.Click += (_, _) => menu.IsOpen = true;
+        Grid.SetColumn(later, 1);
+        actions.Children.Add(later);
         body.Children.Add(actions);
-        var frame = new Border { Child = body, BorderThickness = new Thickness(1) };
+        var stripe = new Border { Height = 4 };
+        stripe.UseTheme(Border.BackgroundProperty, "Accent");
+        var layout = new DockPanel();
+        DockPanel.SetDock(stripe, Dock.Top);
+        layout.Children.Add(stripe);
+        layout.Children.Add(body);
+        var frame = new Border { Child = layout, BorderThickness = new Thickness(1) };
         frame.UseTheme(Border.BackgroundProperty, "Surface");
         frame.UseTheme(Border.BorderBrushProperty, "Line");
         Content = frame;
@@ -119,7 +159,12 @@ internal sealed class NotificationWindow : Window
             Run(() => act("dismiss"), true);
         };
         FitContent();
+        Loaded += (_, _) => WorkspaceUi.Reveal(frame);
     }
+
+    // "snooze" (old) = 10 minutes; "snooze:N" = N minutes.
+    internal static int SnoozeMinutes(string command) =>
+        command.StartsWith("snooze:", StringComparison.Ordinal) && int.TryParse(command[7..], out int minutes) && minutes is >= 1 and <= 10080 ? minutes : 10;
 
     private void FitContent()
     {

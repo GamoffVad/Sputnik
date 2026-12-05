@@ -187,7 +187,7 @@ internal sealed class FeatureRuntime : IDisposable
                 if (command == "dismiss")
                     dismissed.Add(id);
                 else
-                    new NotificationInbox(directory).Finish(id, command == "snooze");
+                    new NotificationInbox(directory).Finish(id, command.StartsWith("snooze", StringComparison.Ordinal), NotificationWindow.SnoozeMinutes(command));
             }, item["action"]?.ToString() is { Length: > 0 } action ? () =>
             {
                 open(action, item["target"]?.ToString() ?? "");

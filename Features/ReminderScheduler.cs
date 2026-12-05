@@ -17,6 +17,7 @@ internal sealed class ReminderScheduler : IDisposable
     private JsonArray items = new();
     internal Func<bool>? Blocked;
     internal Action<string>? OpenNote;
+    internal Action<bool>? Attention;
     internal bool HasNotice => notice is not null;
 
     internal void NoteDeleted(string id)
@@ -82,12 +83,15 @@ internal sealed class ReminderScheduler : IDisposable
                 if (action == "dismiss") dismissed.Add(id);
                 else Update(store, id, action);
             },
-            item["noteId"]?.ToString() is { Length: > 0 } linked ? () => OpenNote?.Invoke(linked) : null);
-        window.Closed += (_, _) => { notice = null; noticeId = null; };
+            item["noteId"]?.ToString() is { Length: > 0 } linked ? () => OpenNote?.Invoke(linked) : null,
+            dueTime: AsLocalTime(Due(item)));
+        window.Closed += (_, _) => { notice = null; noticeId = null; Attention?.Invoke(false); };
         notice = window;
         noticeId = id;
         position(window);
         window.Show();
+        Attention?.Invoke(true);
+        if (NotificationSettings.SoundOn(Path.GetDirectoryName(store)!)) System.Media.SystemSounds.Asterisk.Play();
     }
 
     internal static void Update(string path, string id, string action)
@@ -96,10 +100,10 @@ internal sealed class ReminderScheduler : IDisposable
             workspace["reminders"] is not JsonArray reminders ||
             reminders.OfType<JsonObject>().FirstOrDefault(item => item["id"]?.ToString() == id) is not { } target) return;
         long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        if (action == "snooze")
+        if (action.StartsWith("snooze", StringComparison.Ordinal))
         {
             target["scheduled"] ??= Due(target);
-            target["due"] = now + 600_000;
+            target["due"] = now + NotificationWindow.SnoozeMinutes(action) * 60_000L;
         }
         else if (Next(target, now) is { } next)
         {

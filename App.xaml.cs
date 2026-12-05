@@ -93,7 +93,7 @@ public partial class App : Application
         pet.Show();
         tray = new DesktopTray(RestoreFromTray, () => ShowWorkspace("quick"), HideToTray, ExitApp, () => hiddenInTray);
         _ = RefreshSiteIcons();
-        reminders = new ReminderScheduler(DataDirectory, window => pet?.PositionPanel(window, "reminders"));
+        reminders = new ReminderScheduler(DataDirectory, window => pet?.PositionPanel(window, "reminders")) { Attention = on => pet?.Attention(on) };
         reminders.OpenNote = id => Notes().OpenById(id);
         reminders.Blocked = () => features?.HasNotice == true;
         features = new FeatureRuntime(DataDirectory, (section, id) =>
@@ -265,7 +265,7 @@ public partial class App : Application
             new PersonalProfiles(DataDirectory).Switch(id);
             features?.CloseNotice();
             ApplyImportedSettings(null); reminders?.Dispose();
-            reminders = new ReminderScheduler(DataDirectory, window => pet?.PositionPanel(window,"reminders")) { OpenNote = OpenNote, Blocked = () => features?.HasNotice == true };
+            reminders = new ReminderScheduler(DataDirectory, window => pet?.PositionPanel(window,"reminders")) { OpenNote = OpenNote, Blocked = () => features?.HasNotice == true, Attention = on => pet?.Attention(on) };
         }
         catch
         {

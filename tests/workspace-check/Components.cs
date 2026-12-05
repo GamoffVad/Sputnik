@@ -239,7 +239,7 @@ partial class Check
             Invoke(scheduler,"Check");
             var notice=(Window)T("ReminderScheduler").GetField("notice",Flags)!.GetValue(scheduler)!;
             Assert(notice!=null && notice.ResizeMode==ResizeMode.NoResize,"Reminder notification"); Layout(notice);
-            Find<Button>(notice).Single(b=>Equals(b.Content,"На 10 мин")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((MenuItem)((ContextMenu)Find<Button>(notice).Single(b=>Equals(b.Content,"Отложить  ▾")).Tag!).Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Assert(State()["reminders"]![0]!["due"]!.GetValue<long>()>DateTimeOffset.UtcNow.AddMinutes(9).ToUnixTimeMilliseconds(),"Snooze");
             foreach(string repeat in new[]{"none","5","60","daily","weekly","custom"})
             {

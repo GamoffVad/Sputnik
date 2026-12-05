@@ -114,11 +114,12 @@ internal sealed partial class ToolsScreen(IWorkspaceHost host) : ToolScreen(host
         var page = ToolPage("Не беспокоить"); var settings = FeatureFiles.Object(DataDirectory, "notification-settings.json");
         var manual = new CheckBox { Content = "Не беспокоить сейчас", IsChecked = settings["manual"]?.GetValue<bool>() == true && (settings["until"] is null || settings["until"]!.GetValue<long>() > DateTimeOffset.Now.ToUnixTimeMilliseconds()) };
         var duration = new ComboBox { ItemsSource = new[] { "До выключения вручную", "На 1 час", "На 2 часа" }, SelectedIndex = 0 };
+        var sound = new CheckBox { Content = "Звук напоминаний", IsChecked = settings["sound"]?.GetValue<bool>() != false };
         var schedule = new CheckBox { Content = "Тихие часы по расписанию", IsChecked = settings["schedule"]?.GetValue<bool>() == true };
         var start = new TimePicker { Value = TimeSpan.FromMinutes(settings["start"]?.GetValue<int>() ?? 1320) };
         var end = new TimePicker { Value = TimeSpan.FromMinutes(settings["end"]?.GetValue<int>() ?? 540) };
         page.Children.Add(Text(NotificationSettings.IsQuiet(DataDirectory, DateTimeOffset.Now) ? "Уведомления отложены до окончания тихих часов." : "Уведомления включены.", "Muted"));
-        page.Children.Add(manual); Field(page, "Продолжительность", duration); page.Children.Add(schedule);
+        page.Children.Add(manual); Field(page, "Продолжительность", duration); page.Children.Add(sound); page.Children.Add(schedule);
         Row(page, Labeled("С", start), Labeled("До", end));
         var labels = new[] { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
         var days = Enumerable.Range(0, 7).Select(i => new CheckBox { Content = labels[i], IsChecked = (settings["days"] as JsonArray)?.Any(v => v!.GetValue<int>() == i) ?? true, Margin = new Thickness(0, 0, 9, 4) }).ToArray();
@@ -130,7 +131,7 @@ internal sealed partial class ToolsScreen(IWorkspaceHost host) : ToolScreen(host
             if (!start.TryGetValue(out var s) || !end.TryGetValue(out var e)) { status.Text = "Проверьте время."; return; }
             FeatureFiles.Write(DataDirectory, "notification-settings.json", new JsonObject { ["manual"] = manual.IsChecked == true,
                 ["until"] = duration.SelectedIndex == 0 ? null : JsonValue.Create(DateTimeOffset.Now.AddHours(duration.SelectedIndex).ToUnixTimeMilliseconds()),
-                ["schedule"] = schedule.IsChecked == true, ["start"] = (int)s.TotalMinutes, ["end"] = (int)e.TotalMinutes,
+                ["sound"] = sound.IsChecked == true, ["schedule"] = schedule.IsChecked == true, ["start"] = (int)s.TotalMinutes, ["end"] = (int)e.TotalMinutes,
                 ["days"] = new JsonArray(Enumerable.Range(0, 7).Where(i => days[i].IsChecked == true).Select(i => (JsonNode?)JsonValue.Create(i)).ToArray()) });
             ShowNotificationSettings();
         }, true));

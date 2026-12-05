@@ -91,7 +91,7 @@ static class Check
             Assert(Math.Abs(iconBounds.Left + iconBounds.Width / 2 - closeButton.ActualWidth / 2) < 1
                 && Math.Abs(iconBounds.Top + iconBounds.Height / 2 - closeButton.ActualHeight / 2) < 1, "Close glyph is not centered");
             Render(shortNotice, Path.Combine(data, "reminder-short.png"));
-            Click(Button(shortNotice, "На 10 мин"));
+            ((MenuItem)((ContextMenu)Button(shortNotice, "Отложить  ▾").Tag!).Items[1]).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             Assert(Saved()["due"]!.GetValue<long>() > DateTimeOffset.Now.AddMinutes(9).ToUnixTimeMilliseconds(), "Snooze did not save");
             reminder = Reminder("Позвонить в мастерскую и согласовать время доставки заказа на следующую неделю"); Write(reminder);
             var longNotice = Notice(scheduler, reminder);
@@ -109,12 +109,12 @@ static class Check
             var overflow = (Window)Activator.CreateInstance(T("NotificationWindow"), Flags, null,
                 new object?[] { "Напоминание", string.Join(" ", Enumerable.Repeat("Длинное напоминание", 80)), "23 ноября · 12:00",
                     new Action<string>(_ => throw new IOException("Не удалось сохранить. Повторите действие.")),
-                    new Action(() => opened++), "Открыть заметку" }, null)!;
+                    new Action(() => opened++), "Открыть заметку", null }, null)!;
             Call(controls, "PositionPanel", overflow, "reminders"); overflow.Show(); Layout(overflow);
             Click(Button(overflow, "Открыть заметку")); Assert(opened == 1 && overflow.IsVisible, "Linked note action changed");
             Click(Button(overflow, "Готово")); Layout(overflow);
             Assert(overflow.IsVisible && Find<TextBlock>(overflow).Any(t => t.Text.StartsWith("Не удалось сохранить")), "Save failure was hidden");
-            foreach (string caption in new[] { "Готово", "На 10 мин" })
+            foreach (string caption in new[] { "Готово", "Отложить  ▾" })
             {
                 var bounds = Button(overflow, caption).TransformToAncestor(overflow).TransformBounds(new Rect(Button(overflow, caption).RenderSize));
                 Assert(bounds.Bottom <= overflow.ActualHeight && overflow.Height <= 320, "Overflow or error clipped action");

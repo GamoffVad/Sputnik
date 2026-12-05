@@ -8,6 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -67,6 +68,8 @@ internal sealed partial class DesktopPetWindow : Window
     private readonly Pet[] builtins = JsonSerializer.Deserialize<Pet[]>(System.IO.File.ReadAllText(Path.Combine(Assets, "assets", "pets.json")), Json)!;
     private readonly Image sprite = new() { Stretch = Stretch.Uniform, RenderTransformOrigin = new Point(.5, 1) };
     private readonly ScaleTransform idle = new();
+    private readonly ScaleTransform pulse = new();
+    private DispatcherTimer? attention;
     private readonly DesktopControls controls;
     private readonly Stopwatch elapsed = new();
     private double playbackSpeed = 1;
@@ -126,7 +129,7 @@ internal sealed partial class DesktopPetWindow : Window
         Topmost = true;
         layer = new DesktopLayer(this);
         UseLayoutRounding = true;
-        sprite.RenderTransform = idle;
+        sprite.RenderTransform = new TransformGroup { Children = { idle, pulse } };
         RenderOptions.SetBitmapScalingMode(sprite, BitmapScalingMode.NearestNeighbor);
         Content = sprite;
         sprite.SizeChanged += (_, _) =>
@@ -267,6 +270,33 @@ internal sealed partial class DesktopPetWindow : Window
         pinned = choice;
         PlayNext();
         pinned = null;
+    }
+
+    // Draws attention while a reminder is open: a squash-and-stretch pulse and a random motion, repeated until it is closed.
+    internal void Attention(bool on)
+    {
+        attention?.Stop();
+        attention = null;
+        pulse.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        pulse.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        if (!on) return;
+        void Nudge()
+        {
+            if (SystemParameters.ClientAreaAnimation)
+            {
+                var beat = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
+                foreach (var (ms, value) in new[] { (0, 1d), (150, 1.09), (300, 1d), (450, 1.09), (600, 1d), (900, 1d) })
+                    beat.KeyFrames.Add(new LinearDoubleKeyFrame(value, TimeSpan.FromMilliseconds(ms)));
+                pulse.BeginAnimation(ScaleTransform.ScaleXProperty, beat);
+                pulse.BeginAnimation(ScaleTransform.ScaleYProperty, beat.Clone());
+            }
+            var clips = Enumerable.Range(0, AnimationCount).Where(i => MotionEnabled(active!.Animations[i])).ToArray();
+            if (clips.Length > 0) SetPlayback("clip", clips[Random.Shared.Next(clips.Length)]);
+        }
+        Nudge();
+        attention = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        attention.Tick += (_, _) => Nudge();
+        attention.Start();
     }
 
     internal void RefreshFavoriteIcons() => controls.RefreshSiteIcons();

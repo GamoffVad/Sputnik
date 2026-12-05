@@ -7,6 +7,9 @@ internal static class NotificationSettings
     internal static bool IsQuiet(string directory, DateTimeOffset now) =>
         IsQuiet(FeatureFiles.Object(directory, "notification-settings.json"), now);
 
+    internal static bool SoundOn(string directory) =>
+        FeatureFiles.Object(directory, "notification-settings.json")["sound"]?.GetValue<bool>() != false;
+
     internal static bool IsQuiet(JsonObject preferences, DateTimeOffset now)
     {
         if (preferences["manual"]?.GetValue<bool>() == true &&
@@ -34,11 +37,11 @@ internal sealed class NotificationInbox(string directory)
         all.Add(new JsonObject { ["id"] = id, ["title"] = title, ["text"] = text, ["due"] = due, ["done"] = false, ["action"] = action, ["target"] = target });
         FeatureFiles.Write(directory, "notifications.json", all);
     }
-    internal void Finish(string id, bool snooze = false)
+    internal void Finish(string id, bool snooze = false, int minutes = 10)
     {
         var all = Load(); var item = all.FirstOrDefault(item => item?["id"]?.ToString() == id);
         if (item is null) return;
-        if (snooze) item["due"] = DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeMilliseconds(); else item["done"] = true;
+        if (snooze) item["due"] = DateTimeOffset.UtcNow.AddMinutes(minutes).ToUnixTimeMilliseconds(); else item["done"] = true;
         FeatureFiles.Write(directory, "notifications.json", all);
     }
     internal void RemovePrefix(string prefix)
