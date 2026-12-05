@@ -201,7 +201,9 @@ internal sealed partial class DesktopControls
         }
         else
         {
-            double tabs = anchor == "settings" ? 38 : 0;
+            var saved = section is "chat" or "context" ? null : PanelSize.Load(new WorkspaceStore(App.DataDirectory), section);
+            if (saved is { } own) size = (own.Width, own.Height);
+            double tabs = anchor == "settings" && saved is null ? 38 : 0;
             window.Width = Math.Max(window.MinWidth, Math.Min(size.Item1, area.Width));
             window.Height = Math.Max(window.MinHeight, Math.Min(size.Item2 + tabs, area.Height));
         }

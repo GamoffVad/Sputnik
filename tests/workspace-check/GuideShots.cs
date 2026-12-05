@@ -46,12 +46,13 @@ partial class Check
         }
         foreach (var (mode, label) in new[] { (0, "github"), (1, "server"), (1, "server-key") })
         {
-            window.Width = 450; window.Height = 620;
+            window.Width = 450; window.Height = 450;
             open("sync"); Layout(window); Pump();
             var radios = Find<System.Windows.Controls.RadioButton>(window).ToArray();
             if (radios.Length > mode) { radios[mode].IsChecked = true; radios[mode].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
             Layout(window); Pump();
             if (label == "server-key") { var keyRadio = Find<System.Windows.Controls.RadioButton>(window).First(r => (r.Content as string ?? "").StartsWith("SSH")); keyRadio.IsChecked = true; keyRadio.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); Layout(window); Pump(); }
+            Console.WriteLine("sync " + label + " height after fit: " + window.Height);
             var syncShot = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             syncShot.Render(window);
             var syncEnc = new PngBitmapEncoder(); syncEnc.Frames.Add(BitmapFrame.Create(syncShot));

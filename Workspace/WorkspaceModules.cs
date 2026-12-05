@@ -31,6 +31,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             title.Margin = new Thickness(0, 12, 0, 5);
             page.Children.Add(title);
         }
+        void Refit() => Host.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => FitHeight(page)));
         void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         void Notify(string text, bool failed) => MessageBox.Show(Host.Owner, text, "Спутник", MessageBoxButton.OK, failed ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
@@ -290,8 +291,8 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             Grid.SetColumnSpan(loginField, viaKey.IsChecked == true ? 2 : 1);
             keyBox.Visibility = viaKey.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
-        viaPassword.Click += (_, _) => Auth();
-        viaKey.Click += (_, _) => Auth();
+        viaPassword.Click += (_, _) => { Auth(); Refit(); };
+        viaKey.Click += (_, _) => { Auth(); Refit(); };
         Auth();
         var browseSlot = new ContentControl { Margin = new Thickness(6, 0, 0, 0) };
         var remoteRow = new DockPanel();
@@ -324,9 +325,9 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 : viaServer.IsChecked == true ? "Данные лежат в папке на вашем сервере. Пароль хранится на этом компьютере зашифрованно."
                 : "Данные лежат в обычной папке, которую видят оба компьютера.";
         }
-        viaGitHub.Click += (_, _) => Mode();
-        viaServer.Click += (_, _) => Mode();
-        viaFolder.Click += (_, _) => Mode();
+        viaGitHub.Click += (_, _) => { Mode(); Refit(); };
+        viaServer.Click += (_, _) => { Mode(); Refit(); };
+        viaFolder.Click += (_, _) => { Mode(); Refit(); };
         Mode();
         page.Children.Add(gitBox);
         page.Children.Add(serverBox);

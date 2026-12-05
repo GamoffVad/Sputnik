@@ -37,7 +37,38 @@ public partial class MainWindow : Window
     internal void OpenSection(string value)
     {
         section = value;
+        // The chat draws its own grip inside the input row.
+        ResizeThumb.Visibility = value == "chat" ? Visibility.Collapsed : Visibility.Visible;
         OpenNativeSection(value);
+    }
+
+    private void ResizeBy(double dx, double dy)
+    {
+        var area = SystemParameters.WorkArea;
+        Width = Math.Min(Math.Max(Width + dx, MinWidth), Math.Max(MinWidth, area.Width));
+        Height = Math.Min(Math.Max(Height + dy, MinHeight), Math.Max(MinHeight, area.Height));
+        if (Top + Height > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
+        if (Left + Width > area.Right) Left = Math.Max(area.Left, area.Right - Width);
+    }
+
+    private void ResizeDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e) => ResizeBy(e.HorizontalChange, e.VerticalChange);
+
+    private void SavePanelSize()
+    {
+        string key = section;
+        double w = Width, h = Height;
+        UpdateWorkspace(ws => PanelSize.Store(ws, key, w, h));
+    }
+
+    private void ResizeDone(object sender, System.Windows.Controls.Primitives.DragCompletedEventArgs e) => SavePanelSize();
+
+    private void ResizeKey(object sender, KeyEventArgs e)
+    {
+        var delta = e.Key switch { Key.Left => (-10, 0), Key.Right => (10, 0), Key.Up => (0, -10), Key.Down => (0, 10), _ => (0, 0) };
+        if (delta == (0, 0)) return;
+        ResizeBy(delta.Item1, delta.Item2);
+        SavePanelSize();
+        e.Handled = true;
     }
 
     internal void FocusSection() =>

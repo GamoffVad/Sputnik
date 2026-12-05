@@ -5,6 +5,7 @@
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Border x:Name="Frame" TextElement.FontFamily="{DynamicResource ThemeFont}"
           BorderBrush="{DynamicResource ThemeEdge}" Background="{DynamicResource ThemeSurface}" BorderThickness="1">
+    <Grid>
     <DockPanel>
       <Border DockPanel.Dock="Top" Height="30" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ThemeLine}"
               Background="{DynamicResource ThemeRaised}" MouseLeftButtonDown="DragHeader">
@@ -22,5 +23,13 @@
       <ContentControl x:Name="PanelHost" IsTabStop="False" HorizontalContentAlignment="Stretch"
                       VerticalContentAlignment="Stretch"/>
     </DockPanel>
+    <Thumb x:Name="ResizeThumb" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE"
+           Focusable="True" ToolTip="Изменить размер окна" AutomationProperties.Name="Изменить размер окна"
+           DragDelta="ResizeDelta" DragCompleted="ResizeDone" KeyDown="ResizeKey">
+      <Thumb.Template><ControlTemplate TargetType="Thumb">
+        <Path Data="M3 13L13 3 M8 13L13 8" StrokeThickness="1.2" Stroke="{DynamicResource ThemeMuted}"/>
+      </ControlTemplate></Thumb.Template>
+    </Thumb>
+    </Grid>
   </Border>
 </Window>

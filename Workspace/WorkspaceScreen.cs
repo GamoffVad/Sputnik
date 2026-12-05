@@ -74,7 +74,28 @@ internal abstract class WorkspaceScreen(IWorkspaceHost host) : IWorkspaceScreen
 internal abstract class ToolScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
     protected void NavigateTool(string id) { if (WorkspaceControls.Desktop is { } app) app.ShowWorkspace(id); else OpenSection(id); }
-    protected StackPanel ToolPage(string title) => PageFields(title, Button("Назад", () => NavigateTool("tools")), 19);
+
+    protected StackPanel ToolPage(string title)
+    {
+        var page = PageFields(title, Button("Назад", () => NavigateTool("tools")), 19);
+        // Once laid out, grow the window just enough that the page needs no scrolling.
+        Host.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => FitHeight(page)));
+        return page;
+    }
+
+    // Grows (never shrinks) the window to the page height; a size the user chose is left alone.
+    protected void FitHeight(FrameworkElement content)
+    {
+        var window = Host.Owner;
+        if (PanelSize.Load(Host.Files, Host.CurrentSection) is not null || content.Parent is not System.Windows.Controls.ScrollViewer scroll || scroll.ViewportHeight <= 0) return;
+        content.Measure(new System.Windows.Size(scroll.ViewportWidth > 0 ? scroll.ViewportWidth : window.Width, double.PositiveInfinity));
+        double extra = content.DesiredSize.Height - scroll.ViewportHeight + 6;
+        var area = System.Windows.SystemParameters.WorkArea;
+        double target = Math.Min(window.Height + extra, Math.Max(window.Height, Math.Min(area.Height * .9, 720)));
+        if (extra <= 0 || target <= window.Height) return;
+        window.Height = target;
+        if (window.Top + window.Height > area.Bottom) window.Top = Math.Max(area.Top, area.Bottom - window.Height);
+    }
 }
 
 /// <summary>Adapter for a section that is still built by a MainWindow method.</summary>
