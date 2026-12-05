@@ -65,3 +65,13 @@ public sealed class SshKeysTests
     public void NeitherPasswordNorKeyIsRejected() =>
         Assert.Throws<InvalidOperationException>(() => new SftpSettings("h", 22, "u", "", "/a", "").Validate());
 }
+
+public sealed class SftpFoldersTests
+{
+    [Theory]
+    [InlineData("/home/user/sputnik", "/home/user")]
+    [InlineData("/home/user/", "/home")]
+    [InlineData("/home", "/")]
+    [InlineData("/", "/")]
+    public void ParentFolder(string path, string expected) => Assert.Equal(expected, SftpFolders.Parent(path));
+}

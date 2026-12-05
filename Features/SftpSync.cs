@@ -204,3 +204,45 @@ internal static class SftpKeyInstall
             throw new InvalidOperationException("Не удалось добавить ключ на сервер: " + result.Error.Trim());
     }
 }
+
+internal static class SftpFolders
+{
+    private static string Resolve(SftpClient client, string path)
+    {
+        path = (path ?? "").Trim().Replace((char)92, '/');
+        if (path.Length == 0 || path == "~") return client.WorkingDirectory;
+        if (path.StartsWith("~/", StringComparison.Ordinal)) return client.WorkingDirectory.TrimEnd('/') + "/" + path.Substring(2);
+        if (!path.StartsWith("/", StringComparison.Ordinal)) return client.WorkingDirectory.TrimEnd('/') + "/" + path;
+        return path.Length > 1 ? path.TrimEnd('/') : path;
+    }
+
+    internal static string Parent(string path)
+    {
+        int cut = path.TrimEnd('/').LastIndexOf('/');
+        return cut <= 0 ? "/" : path.Substring(0, cut);
+    }
+
+    // Subfolders of a server folder; a folder that does not exist yet falls back to its nearest existing parent.
+    internal static (string Path, string[] Folders) List(SftpSettings settings, string path)
+    {
+        using var client = SftpSync.Connect(settings, settings.Fingerprint.Length > 0 ? settings.Fingerprint : null, out _);
+        string current = Resolve(client, path);
+        while (current != "/" && !client.Exists(current)) current = Parent(current);
+        var names = client.ListDirectory(current)
+            .Where(e => e.IsDirectory && e.Name != "." && e.Name != ".." && !e.Name.StartsWith(".", StringComparison.Ordinal))
+            .Select(e => e.Name).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray();
+        return (current, names);
+    }
+
+    internal static string Create(SftpSettings settings, string parent, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name.Length > 100 || name is "." or ".." || name.Any(c => c == '/' || c == (char)92 || char.IsControl(c)))
+            throw new InvalidOperationException("Недопустимое имя папки.");
+        using var client = SftpSync.Connect(settings, settings.Fingerprint.Length > 0 ? settings.Fingerprint : null, out _);
+        string path = Resolve(client, parent).TrimEnd('/') + "/" + name;
+        if (client.Exists(path)) throw new InvalidOperationException("Такая папка уже есть.");
+        client.CreateDirectory(path);
+        return path;
+    }
+}

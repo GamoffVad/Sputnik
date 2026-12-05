@@ -272,6 +272,8 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         viaKey.Click += (_, _) => Auth();
         Auth();
         Field(serverBox, "Папка на сервере, например /home/user/sputnik", remote);
+        var browseHost = new StackPanel();
+        serverBox.Children.Add(browseHost);
 
         var folderBox = new StackPanel();
         folderBox.Children.Add(Text("Выберите одну и ту же папку на обоих компьютерах: сетевую или папку облачного клиента (Яндекс Диск, OneDrive и т. п.).", "Muted", 12));
@@ -313,6 +315,33 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             bool useKey = viaKey.IsChecked == true;
             return new SftpSettings(address, number, user.Text.Trim(), useKey ? "" : password.Password, remote.Text.Trim(), fingerprint, useKey ? keyPem : "", useKey ? pubKey : "");
         }
+        browseHost.Children.Add(Actions(AsyncButton("Выбрать или создать папку на сервере…", async () =>
+        {
+            try
+            {
+                string address = host.Text.Trim();
+                if (!int.TryParse(port.Text.Trim(), out int number) || address.Length == 0 || user.Text.Trim().Length == 0)
+                { status.Text = "Сначала укажите адрес сервера, порт и логин."; return; }
+                var settings = Current();
+                if (settings.Key.Length == 0 && settings.Password.Length == 0) throw new InvalidOperationException("Укажите пароль или создайте SSH-ключ.");
+                if (settings.Fingerprint.Length == 0)
+                {
+                    status.Text = "Проверка сервера…";
+                    string seen = await Task.Run(() => SftpKeyInstall.ProbeFingerprint(address, number));
+                    var answer = MessageBox.Show(Host.Owner, "Это первое подключение к серверу " + address + ".\n\nОтпечаток ключа сервера:\nSHA256:" + seen +
+                        "\n\nДоверять этому серверу? Если отпечаток не совпадает с тем, что показывает ваш сервер, нажмите «Нет».",
+                        "Спутник", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (answer != MessageBoxResult.Yes) { status.Text = "Отменено."; return; }
+                    fingerprint = seen;
+                    settings = settings with { Fingerprint = seen };
+                }
+                status.Text = "Подключение…";
+                var dialog = new ServerFolderDialog(Host.Owner, settings, remote.Text);
+                status.Text = "";
+                if (dialog.ShowDialog() == true) { remote.Text = dialog.SelectedPath; status.Text = "Выбрана папка на сервере: " + dialog.SelectedPath; }
+            }
+            catch (Exception error) { status.Text = error.Message; }
+        })));
         GitHubSettings CurrentHub() => new(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password);
         void Save()
         {
