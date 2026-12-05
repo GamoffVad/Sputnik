@@ -15,43 +15,97 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         if (id == "sync") ShowSync(); else ShowModules();
     }
 
-
     private void ShowSync()
     {
         var page = ToolPage("Синхронизация");
         var sync = new FolderSync(DataDirectory);
         var config = sync.Configuration;
         var server = SftpSettings.From(config);
-        page.Children.Add(Text("Передаются заметки, избранное, даты, напоминания и задачи. Питомцы, чат, API-ключи и горячие клавиши остаются на этом компьютере.", "Muted", 12));
-        var enabled = new CheckBox { Content = "Включить синхронизацию", IsChecked = config["enabled"]?.GetValue<bool>() == true, Margin = new Thickness(0, 10, 0, 6) };
-        page.Children.Add(enabled);
-        var viaServer = new RadioButton { Content = "Сервер (SFTP)", IsChecked = server is not null, GroupName = "syncMode", Margin = new Thickness(0, 4, 14, 4) };
         var github = GitHubSettings.From(config);
-        var viaGitHub = new RadioButton { Content = "GitHub", IsChecked = github is not null, GroupName = "syncMode", Margin = new Thickness(0, 4, 14, 4) };
-        var viaFolder = new RadioButton { Content = "Общая папка", IsChecked = server is null && github is null, GroupName = "syncMode", Margin = new Thickness(0, 4, 0, 4) };
-        page.Children.Add(new WrapPanel { Children = { viaServer, viaGitHub, viaFolder } });
+        var data = FeatureFiles.Object(DataDirectory, "sync-status.json");
 
-        var serverBox = new StackPanel();
-        serverBox.Children.Add(Text("Укажите сервер, логин и пароль, а также папку на сервере, где будут лежать данные приложения. Папка создаётся автоматически. Сервер должен принимать SSH (SFTP), на Ubuntu это обычно уже включено.", "Muted", 12));
-        var host = Input("Адрес сервера", server?.Host ?? "", 253);
-        var port = Input("Порт", (server?.Port ?? 22).ToString(), 5);
-        var user = Input("Логин", server?.User ?? "", 100);
-        var password = new SecretBox("Пароль", server?.Password ?? "", 200);
-        var remote = Input("Папка на сервере", server?.Remote ?? "", 500);
-        Field(serverBox, "Адрес сервера", host);
-        Field(serverBox, "Порт (обычно 22)", port);
-        Field(serverBox, "Логин", user);
-        Field(serverBox, "Пароль", password);
-        Field(serverBox, "Папка на сервере (например /home/user/sputnik)", remote);
-        string fingerprint = server?.Fingerprint ?? "";
+        void Heading(string text)
+        {
+            var title = Text(text, size: 14);
+            title.FontWeight = FontWeights.SemiBold;
+            title.Margin = new Thickness(0, 12, 0, 5);
+            page.Children.Add(title);
+        }
+        void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+
+        // ── Status card: what is happening now, one switch, one button ──────────────
+        var enabled = new CheckBox { Content = "Включена", IsChecked = config["enabled"]?.GetValue<bool>() == true, VerticalAlignment = VerticalAlignment.Center };
+        enabled.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
+        var headline = Text("", size: 14);
+        headline.FontWeight = FontWeights.SemiBold;
+        var status = Status();
+        status.TextWrapping = TextWrapping.Wrap;
+        status.Text = data[sync.Active]?.ToString() ?? "Синхронизация ещё не выполнялась.";
+        void Headline() => headline.Text = enabled.IsChecked == true ? "Синхронизация включена" : "Синхронизация выключена";
+        Headline();
+        Action save = () => { };
+        var syncNow = AsyncButton("Синхронизировать", async () =>
+        {
+            try
+            {
+                save();
+                status.Text = "Синхронизация…";
+                status.Text = Desktop is { } app ? await app.SyncNow() : "Для синхронизации запустите установленное приложение.";
+            }
+            catch (Exception error) { status.Text = error.Message; }
+        }, true);
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        texts.Children.Add(headline);
+        texts.Children.Add(status);
+        var right = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(10, 0, 0, 0) };
+        enabled.Margin = new Thickness(0, 0, 0, 6);
+        right.Children.Add(enabled);
+        right.Children.Add(syncNow);
+        var cardRow = new DockPanel();
+        DockPanel.SetDock(right, Dock.Right);
+        cardRow.Children.Add(right);
+        cardRow.Children.Add(texts);
+        var card = new Border { Child = cardRow, Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 2, 0, 0) };
+        card.UseTheme(Border.BackgroundProperty, "Field");
+        page.Children.Add(card);
+        page.Children.Add(Text("Заметки, избранное, даты, напоминания и задачи появятся на всех ваших компьютерах. Питомцы, чат, ключи и горячие клавиши остаются на этом.", "Muted", 12));
+
+        // ── Step 1: where to keep the data ───────────────────────────────────────────
+        Heading("1. Где хранить данные");
+        RadioButton Choice(string text, bool on)
+        {
+            var radio = new RadioButton { Content = text, IsChecked = on, GroupName = "syncMode", Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(10, 6, 10, 6) };
+            radio.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
+            return radio;
+        }
+        var viaGitHub = Choice("GitHub", github is not null);
+        var viaServer = Choice("Мой сервер", server is not null);
+        var viaFolder = Choice("Папка", server is null && github is null);
+        var strip = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        strip.Children.Add(viaGitHub);
+        strip.Children.Add(viaServer);
+        strip.Children.Add(viaFolder);
+        var stripFrame = new Border { Child = strip, Padding = new Thickness(3), CornerRadius = new CornerRadius(9) };
+        stripFrame.UseTheme(Border.BackgroundProperty, "Field");
+        page.Children.Add(stripFrame);
+        var about = Text("", "Muted", 12);
+        about.Margin = new Thickness(0, 6, 0, 0);
+        page.Children.Add(about);
+
+        // ── Step 2: connection details for the chosen place ──────────────────────────
+        Heading("2. Подключение");
 
         var gitBox = new StackPanel();
-        gitBox.Children.Add(Text("Заметки хранятся в вашем репозитории на GitHub. 1) Создайте токен: GitHub → Settings → Developer settings → Fine-grained tokens, доступ к репозиториям и право Contents: Read and write (для создания репозитория из приложения нужен классический токен со scope repo). 2) Вставьте токен и нажмите «Загрузить мои репозитории». 3) Выберите репозиторий или создайте новый приватный.", "Muted", 12));
+        gitBox.Children.Add(Text("Понадобится аккаунт GitHub и токен доступа. Токен — это пароль только для этого приложения.", "Muted", 12));
+        gitBox.Children.Add(Actions(
+            Button("① Создать токен на GitHub", () => Open("https://github.com/settings/tokens/new?scopes=repo&description=Sputnik")),
+            Button("② Создать репозиторий", () => Open("https://github.com/new"))));
+        gitBox.Children.Add(Text("В окне токена выберите срок действия и нажмите «Generate token», затем скопируйте токен. Репозиторий выберите «Private».", "Muted", 12));
         var token = new SecretBox("Токен GitHub", github?.Token ?? "", 300);
-        Field(gitBox, "Токен доступа GitHub", token);
+        Field(gitBox, "③ Вставьте токен", token);
         var repo = new ComboBox { IsEditable = true, Text = github?.Repo ?? "", MinHeight = 28 };
         AutomationProperties.SetName(repo, "Репозиторий");
-        Field(gitBox, "Репозиторий (владелец/название)", repo);
+        Field(gitBox, "④ Выберите репозиторий (владелец/название)", repo);
         var repoStatus = Status();
         bool loading = false;
         async Task LoadRepos()
@@ -68,7 +122,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 repo.Text = current;
                 repoStatus.Text = names.Length == 0
                     ? "Репозиториев с правом записи не найдено. Создайте новый или проверьте права токена."
-                    : "Найдено репозиториев: " + names.Length + ". Выберите нужный из списка.";
+                    : "Найдено репозиториев: " + names.Length + ". Откройте список и выберите нужный.";
             }
             catch (Exception error) { repoStatus.Text = error.Message; }
             finally { loading = false; }
@@ -90,8 +144,30 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 catch (Exception error) { repoStatus.Text = error.Message; }
             })));
         gitBox.Children.Add(repoStatus);
+
+        var serverBox = new StackPanel();
+        serverBox.Children.Add(Text("Подойдёт любой сервер с SSH (на Ubuntu он обычно уже включён). Папка на сервере создаётся автоматически.", "Muted", 12));
+        var host = Input("Адрес сервера", server?.Host ?? "", 253);
+        var port = Input("Порт", (server?.Port ?? 22).ToString(), 5);
+        var user = Input("Логин", server?.User ?? "", 100);
+        var password = new SecretBox("Пароль", server?.Password ?? "", 200);
+        var remote = Input("Папка на сервере", server?.Remote ?? "", 500);
+        var hostRow = new Grid();
+        hostRow.ColumnDefinitions.Add(new ColumnDefinition());
+        hostRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(90) });
+        var hostField = Labeled("Адрес сервера", host);
+        hostField.Margin = new Thickness(0, 0, 8, 5);
+        var portField = Labeled("Порт", port);
+        Grid.SetColumn(portField, 1);
+        hostRow.Children.Add(hostField);
+        hostRow.Children.Add(portField);
+        serverBox.Children.Add(hostRow);
+        Row(serverBox, Labeled("Логин", user), Labeled("Пароль", password));
+        Field(serverBox, "Папка на сервере, например /home/user/sputnik", remote);
+        string fingerprint = server?.Fingerprint ?? "";
+
         var folderBox = new StackPanel();
-        folderBox.Children.Add(Text("Выберите одну папку на обоих компьютерах: сетевую или папку облачного клиента.", "Muted", 12));
+        folderBox.Children.Add(Text("Выберите одну и ту же папку на обоих компьютерах: сетевую или папку облачного клиента (Яндекс Диск, OneDrive и т. п.).", "Muted", 12));
         var folder = Input("Общая папка", server is null && github is null ? config["folder"]?.ToString() ?? "" : "", 2000);
         Field(folderBox, "Папка", folder);
         folderBox.Children.Add(Button("Выбрать папку…", () =>
@@ -105,18 +181,23 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 folder.Text = picker.FolderName;
 #endif
         }));
-        void Mode() { serverBox.Visibility = viaServer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; gitBox.Visibility = viaGitHub.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; folderBox.Visibility = viaFolder.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; }
+        void Mode()
+        {
+            gitBox.Visibility = viaGitHub.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            serverBox.Visibility = viaServer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            folderBox.Visibility = viaFolder.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            about.Text = viaGitHub.IsChecked == true ? "Данные лежат в вашем приватном репозитории на GitHub. Сервер не нужен."
+                : viaServer.IsChecked == true ? "Данные лежат в папке на вашем сервере. Пароль хранится на этом компьютере зашифрованно."
+                : "Данные лежат в обычной папке, которую видят оба компьютера.";
+        }
+        viaGitHub.Click += (_, _) => Mode();
         viaServer.Click += (_, _) => Mode();
         viaFolder.Click += (_, _) => Mode();
-        viaGitHub.Click += (_, _) => Mode();
         Mode();
-        page.Children.Add(serverBox);
         page.Children.Add(gitBox);
+        page.Children.Add(serverBox);
         page.Children.Add(folderBox);
 
-        var status = Status();
-        status.Text = FeatureFiles.Object(DataDirectory, "sync-status.json")[sync.Active]?.ToString() ?? "Синхронизация ещё не выполнялась.";
-        page.Children.Add(status);
         SftpSettings Current()
         {
             if (!int.TryParse(port.Text.Trim(), out int number)) number = 0;
@@ -124,26 +205,38 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             if (server is not null && fingerprint == server.Fingerprint && (server.Host != address || server.Port != number)) fingerprint = "";
             return new SftpSettings(address, number, user.Text.Trim(), password.Password, remote.Text.Trim(), fingerprint);
         }
+        GitHubSettings CurrentHub() => new(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password);
         void Save()
         {
-            if (viaGitHub.IsChecked == true) sync.ConfigureGitHub(new GitHubSettings(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password), enabled.IsChecked == true);
+            if (viaGitHub.IsChecked == true) sync.ConfigureGitHub(CurrentHub(), enabled.IsChecked == true);
             else if (viaServer.IsChecked == true) sync.ConfigureServer(Current(), enabled.IsChecked == true);
             else sync.Configure(folder.Text, enabled.IsChecked == true);
-            status.Text = "Настройки сохранены.";
+            Headline();
         }
+        save = Save;
+        enabled.Click += (_, _) =>
+        {
+            try { Save(); status.Text = enabled.IsChecked == true ? "Включено. Нажмите «Синхронизировать» или подождите минуту." : "Выключено."; }
+            catch (Exception error)
+            {
+                enabled.IsChecked = false;
+                Headline();
+                status.Text = error.Message;
+            }
+        };
         var test = AsyncButton("Проверить подключение", async () =>
         {
             try
             {
-                var settings = Current();
                 if (viaGitHub.IsChecked == true)
                 {
                     status.Text = "Подключение…";
-                    var hub = new GitHubSettings(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password);
+                    var hub = CurrentHub();
                     status.Text = await Task.Run(hub.Test);
                     return;
                 }
-                if (viaServer.IsChecked != true) { status.Text = "Для общей папки проверка не нужна."; return; }
+                if (viaServer.IsChecked != true) { status.Text = "Для папки проверка не нужна: просто сохраните."; return; }
+                var settings = Current();
                 if (server is not null && (server.Host != settings.Host || server.Port != settings.Port)) settings = settings with { Fingerprint = "" };
                 status.Text = "Подключение…";
                 string found = "";
@@ -160,18 +253,11 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             }
             catch (Exception error) { status.Text = error.Message; }
         });
-        page.Children.Add(Actions(Button("Сохранить", Save, true), test, AsyncButton("Синхронизировать сейчас", async () =>
-        {
-            try
-            {
-                Save();
-                status.Text = "Синхронизация…";
-                status.Text = Desktop is { } app ? await app.SyncNow() : "Для синхронизации запустите установленное приложение.";
-            }
-            catch (Exception error) { status.Text = error.Message; }
-        })));
-        page.Children.Add(Text("Изменения проверяются раз в минуту. При одновременном редактировании сохраняется копия с пометкой «конфликт». Удаления запоминаются для офлайн-компьютеров. Пароль хранится на этом компьютере в зашифрованном виде и доступен только вашей учётной записи Windows. Файлы на сервере читаемые (JSON): ограничьте доступ к папке.", "Muted", 12));
-        page.Children.Add(Button("Открыть резервные копии синхронизации", () =>
+        page.Children.Add(Actions(Button("Сохранить", () => { Save(); status.Text = "Настройки сохранены."; }, true), test));
+
+        Heading("Как это работает");
+        page.Children.Add(Text("• Изменения проверяются раз в минуту.\n• При одновременном редактировании сохраняется копия с пометкой «конфликт».\n• Удаления запоминаются для компьютеров, которые были выключены.\n• Перед каждым применением чужих изменений делается резервная копия.\n• Токен и пароль хранятся зашифрованно и доступны только вашей учётной записи Windows.", "Muted", 12));
+        page.Children.Add(Button("Открыть резервные копии", () =>
         {
             string path = System.IO.Path.Combine(DataDirectory, "sync-backups");
             System.IO.Directory.CreateDirectory(path);

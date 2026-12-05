@@ -44,6 +44,18 @@ partial class Check
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(shot));
             using var f = System.IO.File.Create("Guide/dates-import.png"); enc.Save(f);
         }
+        foreach (var (mode, label) in new[] { (0, "github"), (1, "server") })
+        {
+            window.Width = 450; window.Height = 760;
+            open("sync"); Layout(window); Pump();
+            var radios = Find<System.Windows.Controls.RadioButton>(window).ToArray();
+            if (radios.Length > mode) { radios[mode].IsChecked = true; radios[mode].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
+            Layout(window); Pump();
+            var syncShot = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            syncShot.Render(window);
+            var syncEnc = new PngBitmapEncoder(); syncEnc.Frames.Add(BitmapFrame.Create(syncShot));
+            using var syncFile = System.IO.File.Create("artifacts/workspace-check/sync-" + label + ".png"); syncEnc.Save(syncFile);
+        }
         window.Width = 450; window.Height = 520;
         open("guide"); Layout(window); Pump();
         var scroll = Find<System.Windows.Controls.ScrollViewer>(window).First();
