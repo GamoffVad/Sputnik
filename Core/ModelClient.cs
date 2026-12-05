@@ -43,6 +43,14 @@ internal static class ModelClient
         catch (Exception error) when (error is FormatException or CryptographicException) { return null; }
     }
 
+    // Removes only the stored key; URL and model stay.
+    internal static void ClearSavedKey(string settingsPath)
+    {
+        if (WorkspaceStore.ReadJson(settingsPath) is not JsonObject saved || !saved.ContainsKey("secret")) return;
+        saved.Remove("secret");
+        WorkspaceStore.SaveJson(settingsPath, saved.ToJsonString());
+    }
+
     // Masked form of the saved key ("••••••••••••abcd"): it shows that a key is stored without revealing it.
     internal static string? SavedKeyHint(string settingsPath) =>
         SavedKey(settingsPath) is { } key ? new string('•', 12) + (key.Length > 8 ? key[^4..] : "") : null;

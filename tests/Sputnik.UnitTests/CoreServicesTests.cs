@@ -78,6 +78,10 @@ public sealed class CoreServicesTests : IDisposable
         Assert.Equal(new string('•', 12) + "-123", ModelClient.SavedKeyHint(settingsPath));
         Assert.Null(ModelClient.SavedKeyHint(Path.Combine(tempDir, "missing.json")));
         Assert.Equal("secret-token-123", ModelClient.SavedKey(settingsPath));
+        ModelClient.ClearSavedKey(settingsPath);
+        Assert.Null(ModelClient.SavedKey(settingsPath));
+        Assert.Equal("test-model", WorkspaceStore.ReadJson(settingsPath)?["model"]?.ToString());
+        ModelClient.SaveModel(settingsPath, draft);
 
         var saved = WorkspaceStore.ReadJson(settingsPath);
         var (_, reused) = ModelClient.ModelConnection(new JsonObject { ["url"] = "https://api.example.test/v1" }, saved);

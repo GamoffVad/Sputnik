@@ -22,7 +22,7 @@ public partial class MainWindow
     private const string EyeIcon = "M1 8C3 4 5.5 3 8 3S13 4 15 8C13 12 10.5 13 8 13S3 12 1 8Z M8 6A2 2 0 1 0 8 10A2 2 0 1 0 8 6";
     private const string EyeOffIcon = EyeIcon + " M2 2L14 14";
 
-    private void ShowModel()
+    private void ShowModel(string? notice = null)
     {
         var saved = Read(Settings);
         var fields = PageFields("Модель и API");
@@ -31,11 +31,10 @@ public partial class MainWindow
         var url = Input("Базовый URL", Value(saved, "url"));
         var key = new PasswordBox { MaxLength = 1800 };
         AutomationProperties.SetName(key, "API-ключ");
-        var clear = new CheckBox { Content = "Удалить сохранённый ключ", Margin = new Thickness(0, 0, 0, 6),
-            Visibility = saved?["secret"] is null ? Visibility.Collapsed : Visibility.Visible };
         var model = new ComboBox { IsEditable = true, IsTextSearchEnabled = false, Text = Value(saved, "model") };
         AutomationProperties.SetName(model, "ID модели");
         var status = Status(13);
+        status.Text = notice ?? "";
         bool syncing = false;
         int revision = 0;
         int ProviderIndex()
@@ -59,7 +58,6 @@ public partial class MainWindow
             syncing = false;
             revision++;
             key.Clear();
-            clear.IsChecked = false;
             model.Items.Clear();
             model.Text = "";
             status.Text = "";
@@ -67,7 +65,7 @@ public partial class MainWindow
 
         JsonObject Draft() => new()
         {
-            ["url"] = url.Text.Trim(), ["key"] = key.Password, ["clearKey"] = clear.IsChecked == true, ["model"] = model.Text.Trim(),
+            ["url"] = url.Text.Trim(), ["key"] = key.Password, ["model"] = model.Text.Trim(),
         };
         model.DropDownOpened += async (_, _) =>
         {
@@ -82,7 +80,7 @@ public partial class MainWindow
                 if (result.Url is { } corrected)
                 {
                     reenterKey = key.Password.Length == 0 && Value(draft, "url") == Value(saved, "url")
-                        && saved?["secret"] is not null && clear.IsChecked != true;
+                        && saved?["secret"] is not null;
                     syncing = true;
                     url.Text = corrected;
                     provider.SelectedIndex = ProviderIndex();
@@ -106,11 +104,9 @@ public partial class MainWindow
         keyHint.UseTheme(TextBlock.ForegroundProperty, "Muted");
         WorkspaceUi.SoftenPlaceholder(keyHint);
         keyHint.Opacity = .85;
-        void UpdateKeyHint() => keyHint.Visibility = savedHint is not null && key.Password.Length == 0 && clear.IsChecked != true
+        void UpdateKeyHint() => keyHint.Visibility = savedHint is not null && key.Password.Length == 0
             && url.Text.Trim() == Value(saved, "url") ? Visibility.Visible : Visibility.Collapsed;
         key.PasswordChanged += (_, _) => UpdateKeyHint();
-        clear.Checked += (_, _) => UpdateKeyHint();
-        clear.Unchecked += (_, _) => UpdateKeyHint();
         url.TextChanged += (_, _) => UpdateKeyHint();
         UpdateKeyHint();
         // Eye button: swap the password box for a plain text box showing the whole key (the saved one when nothing is typed).
@@ -129,7 +125,7 @@ public partial class MainWindow
         eye.Click += (_, _) =>
         {
             bool reveal = keyText.Visibility != Visibility.Visible;
-            if (reveal && key.Password.Length == 0 && savedHint is not null && clear.IsChecked != true
+            if (reveal && key.Password.Length == 0 && savedHint is not null
                 && url.Text.Trim() == Value(saved, "url") && ModelClient.SavedKey(Settings) is { } stored)
             {
                 copying = true; key.Password = stored; keyText.Text = stored; copying = false;
@@ -142,13 +138,29 @@ public partial class MainWindow
             ((System.Windows.Shapes.Path)eye.Content).Data = Geometry.Parse(reveal ? EyeOffIcon : EyeIcon);
             (reveal ? (Control)keyText : key).Focus();
         };
+        // Trash button: erases the stored key from this computer (after confirmation) and rebuilds the page.
+        var erase = WorkspaceUi.IconButton("Удалить сохранённый ключ", "M3 4H13 M6 4V2H10V4 M4 4L5 14H11L12 4 M7 7V11 M9 7V11");
+        erase.Width = erase.Height = 26;
+        erase.Background = System.Windows.Media.Brushes.Transparent;
+        erase.BorderThickness = new Thickness(0);
+        erase.HorizontalAlignment = HorizontalAlignment.Right;
+        erase.Margin = new Thickness(0, 0, 32, 0);
+        erase.Visibility = savedHint is null ? Visibility.Collapsed : Visibility.Visible;
+        if (savedHint is not null) key.Padding = keyText.Padding = new Thickness(8, 2, 62, 2);
+        erase.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, "Удалить сохранённый API-ключ? Он будет стёрт с этого компьютера.", "Спутник",
+                    MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            try { ModelClient.ClearSavedKey(Settings); ShowModel("Ключ удалён."); }
+            catch (Exception error) { status.Text = error.Message; }
+        };
         var keyField = new Grid();
         keyField.Children.Add(key);
         keyField.Children.Add(keyText);
         keyField.Children.Add(keyHint);
         keyField.Children.Add(eye);
+        keyField.Children.Add(erase);
         Field(fields, saved?["secret"] is null ? "API-ключ" : "API-ключ (сохранён)", keyField);
-        fields.Children.Add(clear);
         Field(fields, "ID модели", model);
         var saveButton = WorkspaceUi.IconButton("Сохранить", "M3 2H11L14 5V14H3Z M5 2V6H10V2 M5 14V9H12V14", true);
         saveButton.Click += (_, _) =>
@@ -157,7 +169,6 @@ public partial class MainWindow
             {
                 SaveModel(Draft());
                 key.Clear();
-                clear.IsChecked = false;
                 Hide();
             }
             catch (Exception error) { status.Text = error.Message; }
