@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.Win32;
 using static Sputnik.WorkspaceControls;
@@ -20,13 +21,34 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         var page = ToolPage("Синхронизация");
         var sync = new FolderSync(DataDirectory);
         var config = sync.Configuration;
-        page.Children.Add(Text("Общая папка для активного профиля", size: 15));
-        page.Children.Add(Text("Выберите одну папку на обоих компьютерах: сетевую или папку облачного клиента. Передаются заметки, избранное, даты, напоминания и задачи. Питомцы, чат, API-ключи и горячие клавиши остаются на этом компьютере.", "Muted", 12));
+        var server = SftpSettings.From(config);
+        page.Children.Add(Text("Передаются заметки, избранное, даты, напоминания и задачи. Питомцы, чат, API-ключи и горячие клавиши остаются на этом компьютере.", "Muted", 12));
         var enabled = new CheckBox { Content = "Включить синхронизацию", IsChecked = config["enabled"]?.GetValue<bool>() == true, Margin = new Thickness(0, 10, 0, 6) };
         page.Children.Add(enabled);
-        var folder = Input("Общая папка", config["folder"]?.ToString() ?? "", 2000);
-        Field(page, "Папка", folder);
-        page.Children.Add(Button("Выбрать папку…", () =>
+        var viaServer = new RadioButton { Content = "Сервер (SFTP)", IsChecked = server is not null, GroupName = "syncMode", Margin = new Thickness(0, 4, 14, 4) };
+        var viaFolder = new RadioButton { Content = "Общая папка", IsChecked = server is null, GroupName = "syncMode", Margin = new Thickness(0, 4, 0, 4) };
+        page.Children.Add(new WrapPanel { Children = { viaServer, viaFolder } });
+
+        var serverBox = new StackPanel();
+        serverBox.Children.Add(Text("Укажите сервер, логин и пароль, а также папку на сервере, где будут лежать данные приложения. Папка создаётся автоматически. Сервер должен принимать SSH (SFTP), на Ubuntu это обычно уже включено.", "Muted", 12));
+        var host = Input("Адрес сервера", server?.Host ?? "", 253);
+        var port = Input("Порт", (server?.Port ?? 22).ToString(), 5);
+        var user = Input("Логин", server?.User ?? "", 100);
+        var password = new PasswordBox { MaxLength = 200, Password = server?.Password ?? "" };
+        AutomationProperties.SetName(password, "Пароль");
+        var remote = Input("Папка на сервере", server?.Remote ?? "", 500);
+        Field(serverBox, "Адрес сервера", host);
+        Field(serverBox, "Порт (обычно 22)", port);
+        Field(serverBox, "Логин", user);
+        Field(serverBox, "Пароль", password);
+        Field(serverBox, "Папка на сервере (например /home/user/sputnik)", remote);
+        string fingerprint = server?.Fingerprint ?? "";
+
+        var folderBox = new StackPanel();
+        folderBox.Children.Add(Text("Выберите одну папку на обоих компьютерах: сетевую или папку облачного клиента.", "Muted", 12));
+        var folder = Input("Общая папка", server is null ? config["folder"]?.ToString() ?? "" : "", 2000);
+        Field(folderBox, "Папка", folder);
+        folderBox.Children.Add(Button("Выбрать папку…", () =>
         {
 #if NETFRAMEWORK
             var picker=new OpenFileDialog{Title="Выберите файл в общей папке",CheckFileExists=false,FileName="Общая папка"};
@@ -37,16 +59,62 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 folder.Text = picker.FolderName;
 #endif
         }));
+        void Mode() { serverBox.Visibility = viaServer.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; folderBox.Visibility = viaServer.IsChecked == true ? Visibility.Collapsed : Visibility.Visible; }
+        viaServer.Click += (_, _) => Mode();
+        viaFolder.Click += (_, _) => Mode();
+        Mode();
+        page.Children.Add(serverBox);
+        page.Children.Add(folderBox);
+
         var status = Status();
         status.Text = FeatureFiles.Object(DataDirectory, "sync-status.json")[sync.Active]?.ToString() ?? "Синхронизация ещё не выполнялась.";
         page.Children.Add(status);
-        page.Children.Add(Actions(Button("Сохранить", () => { sync.Configure(folder.Text, enabled.IsChecked == true); status.Text = "Настройки сохранены."; }, true), AsyncButton("Синхронизировать сейчас", async () =>
+        SftpSettings Current()
+        {
+            if (!int.TryParse(port.Text.Trim(), out int number)) number = 0;
+            string address = host.Text.Trim();
+            if (server is not null && fingerprint == server.Fingerprint && (server.Host != address || server.Port != number)) fingerprint = "";
+            return new SftpSettings(address, number, user.Text.Trim(), password.Password, remote.Text.Trim(), fingerprint);
+        }
+        void Save()
+        {
+            if (viaServer.IsChecked == true) sync.ConfigureServer(Current(), enabled.IsChecked == true);
+            else sync.Configure(folder.Text, enabled.IsChecked == true);
+            status.Text = "Настройки сохранены.";
+        }
+        var test = AsyncButton("Проверить подключение", async () =>
         {
             try
-            { status.Text = "Синхронизация…"; status.Text = Desktop is { } app ? await app.SyncNow() : "Для синхронизации запустите установленное приложение."; }
+            {
+                var settings = Current();
+                if (viaServer.IsChecked != true) { status.Text = "Для общей папки проверка не нужна."; return; }
+                if (server is not null && (server.Host != settings.Host || server.Port != settings.Port)) settings = settings with { Fingerprint = "" };
+                status.Text = "Подключение…";
+                string found = "";
+                string message = await Task.Run(() => SftpSync.Test(settings, out found));
+                if (settings.Fingerprint.Length == 0 && found.Length > 0)
+                {
+                    var answer = MessageBox.Show(Host.Owner, "Это первое подключение к серверу " + settings.Host + ".\n\nОтпечаток ключа сервера:\nSHA256:" + found +
+                        "\n\nДоверять этому серверу? Если отпечаток не совпадает с тем, что показывает ваш сервер, нажмите «Нет».",
+                        "Спутник", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                    if (answer != MessageBoxResult.Yes) { status.Text = "Подключение отменено."; return; }
+                    fingerprint = found;
+                }
+                status.Text = message;
+            }
+            catch (Exception error) { status.Text = error.Message; }
+        });
+        page.Children.Add(Actions(Button("Сохранить", Save, true), test, AsyncButton("Синхронизировать сейчас", async () =>
+        {
+            try
+            {
+                Save();
+                status.Text = "Синхронизация…";
+                status.Text = Desktop is { } app ? await app.SyncNow() : "Для синхронизации запустите установленное приложение.";
+            }
             catch (Exception error) { status.Text = error.Message; }
         })));
-        page.Children.Add(Text("Изменения проверяются раз в минуту. При одновременном редактировании сохраняется копия с пометкой «конфликт». Удаления запоминаются для офлайн-компьютеров. Общая папка содержит читаемые файлы JSON: предоставляйте доступ только нужным людям.", "Muted", 12));
+        page.Children.Add(Text("Изменения проверяются раз в минуту. При одновременном редактировании сохраняется копия с пометкой «конфликт». Удаления запоминаются для офлайн-компьютеров. Пароль хранится на этом компьютере в зашифрованном виде и доступен только вашей учётной записи Windows. Файлы на сервере читаемые (JSON): ограничьте доступ к папке.", "Muted", 12));
         page.Children.Add(Button("Открыть резервные копии синхронизации", () =>
         {
             string path = System.IO.Path.Combine(DataDirectory, "sync-backups");

@@ -280,9 +280,12 @@ public partial class App : Application
         if(syncing)return "Синхронизация уже выполняется.";
         var sync=new FolderSync(DataDirectory);var config=sync.Configuration;
         if(config["enabled"]?.GetValue<bool>()!=true)return "Синхронизация выключена.";
-        syncing=true;string profile=sync.Active,folder=config["folder"]!.ToString();
+        syncing=true;string profile=sync.Active,folder=config["folder"]?.ToString()??"";
+        SftpSettings? server=null;
         try
         {
+            server=SftpSettings.From(config);
+            if(server is not null){folder=SftpSync.CacheDirectory(DataDirectory,profile);var cache=folder;var remote=server;await Task.Run(()=>{Directory.CreateDirectory(cache);SftpSync.Download(remote,cache);});}
             var peers=await Task.Run(()=>FolderSync.ReadPeers(folder));
             if(exiting || sync.Active!=profile || FolderSync.Canonical(config)!=FolderSync.Canonical(sync.Configuration))return "Настройки изменились. Повторите синхронизацию.";
             FlushNotes();var local=sync.Collect();var merged=sync.Merge(profile,local,peers);
@@ -292,7 +295,7 @@ public partial class App : Application
             try {sync.Apply(profile,merged);}
             finally {if(change)FinishNotesImport(visible);}
             if(change){RefreshPet();reminders?.Reload((FeatureFiles.Object(DataDirectory,"workspace.json")["reminders"] as JsonArray??new()).Select(i=>i!["id"]!.ToString()));}
-            await Task.Run(()=>FolderSync.Publish(folder,merged));
+            await Task.Run(()=>{FolderSync.Publish(folder,merged);if(server is not null)SftpSync.Upload(server,Path.Combine(folder,"Sputnik-sync-v1",merged["device"]!.ToString()+".json"));});
             string message="Синхронизировано: "+DateTime.Now.ToString("dd.MM HH:mm");
             var statuses=FeatureFiles.Object(DataDirectory,"sync-status.json");statuses[profile]=message;FeatureFiles.Write(DataDirectory,"sync-status.json",statuses);return message;
         }

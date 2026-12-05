@@ -39,10 +39,22 @@ internal sealed class FolderSync(string directory)
         }
         var config = FeatureFiles.Object(directory, "sync-config.json");
         string oldFolder = config[Active]?["folder"]?.ToString() ?? "";
-        config[Active] = new JsonObject { ["enabled"] = enabled, ["folder"] = folder };
+        config[Active] = new JsonObject { ["enabled"] = enabled, ["folder"] = folder, ["mode"] = "folder" };
         var changes = new Dictionary<string, string?> { ["sync-config.json"] = config.ToJsonString() };
         if (!string.Equals(oldFolder, folder, StringComparison.OrdinalIgnoreCase))
             changes["sync-state-" + Active + ".json"] = null;
+        FeatureFiles.Commit(directory, changes);
+    }
+    internal void ConfigureServer(SftpSettings settings, bool enabled)
+    {
+        settings.Validate();
+        var config = FeatureFiles.Object(directory, "sync-config.json");
+        var old = config[Active] as JsonObject;
+        bool same = old?["mode"]?.ToString() == SftpSettings.Mode && old["host"]?.ToString() == settings.Host && old["user"]?.ToString() == settings.User
+            && old["remote"]?.ToString() == settings.Remote && (old["port"]?.GetValue<int>() ?? 22) == settings.Port;
+        config[Active] = settings.ToConfig(enabled);
+        var changes = new Dictionary<string, string?> { ["sync-config.json"] = config.ToJsonString() };
+        if (!same) changes["sync-state-" + Active + ".json"] = null;
         FeatureFiles.Commit(directory, changes);
     }
     internal JsonObject Collect()

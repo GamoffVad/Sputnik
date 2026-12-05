@@ -14,10 +14,11 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Sputnik.UnitTests" />
-    <Content Include="wwwroot/assets/**/*" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="wwwroot/assets/**/*" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="SSH.NET" Version="2026.0.1" />
     <Resource Include="Guide/*.png" />
     <Resource Include="Fonts/*.ttf" />
-    <Content Include="licenses/**/*" CopyToOutputDirectory="PreserveNewest"/>
+    <Content Include="licenses/**/*" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
   </ItemGroup>
   <PropertyGroup Condition="'$(Win7)' == 'true'">
@@ -25,8 +26,8 @@
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
   </PropertyGroup>
   <ItemGroup Condition="'$(Win7)' == 'true'">
-    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all"/>
-    <PackageReference Include="System.Net.Http.Json" Version="10.0.5"/>
+    <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
+    <PackageReference Include="System.Net.Http.Json" Version="10.0.5" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />

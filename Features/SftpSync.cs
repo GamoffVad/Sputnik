@@ -1,0 +1,160 @@
+using System.IO;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
+using Renci.SshNet;
+
+namespace Sputnik;
+
+// Server transport for FolderSync: the server keeps the same "Sputnik-sync-v1" peer files that a
+// shared folder would hold; they are mirrored through a local cache so merge logic stays unchanged.
+internal sealed record SftpSettings(string Host, int Port, string User, string Password, string Remote, string Fingerprint)
+{
+    internal const string Mode = "sftp";
+
+    internal static string Protect(string password) => password.Length == 0 ? "" :
+        Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(password), null, DataProtectionScope.CurrentUser));
+
+    internal static string Unprotect(string secret)
+    {
+        if (secret.Length == 0) return "";
+        try { return Encoding.UTF8.GetString(ProtectedData.Unprotect(Convert.FromBase64String(secret), null, DataProtectionScope.CurrentUser)); }
+        catch (Exception error) when (error is CryptographicException or FormatException)
+        { throw new InvalidOperationException("Не удалось расшифровать пароль. Введите его заново."); }
+    }
+
+    internal static SftpSettings? From(JsonObject config) => config["mode"]?.ToString() != Mode ? null :
+        new(config["host"]?.ToString() ?? "", config["port"]?.GetValue<int>() ?? 22, config["user"]?.ToString() ?? "",
+            Unprotect(config["secret"]?.ToString() ?? ""), config["remote"]?.ToString() ?? "", config["fingerprint"]?.ToString() ?? "");
+
+    internal JsonObject ToConfig(bool enabled) => new()
+    {
+        ["enabled"] = enabled, ["mode"] = Mode, ["host"] = Host, ["port"] = Port, ["user"] = User,
+        ["secret"] = Protect(Password), ["remote"] = Remote, ["fingerprint"] = Fingerprint, ["folder"] = ""
+    };
+
+    internal void Validate()
+    {
+        if (string.IsNullOrWhiteSpace(Host) || Host.Any(char.IsWhiteSpace) || Host.Length > 253)
+            throw new InvalidOperationException("Укажите адрес сервера, например 78.17.130.38.");
+        if (Port is < 1 or > 65535)
+            throw new InvalidOperationException("Порт должен быть числом от 1 до 65535.");
+        if (string.IsNullOrWhiteSpace(User))
+            throw new InvalidOperationException("Укажите логин.");
+        if (string.IsNullOrWhiteSpace(Remote))
+            throw new InvalidOperationException("Укажите папку на сервере, например /home/user/sputnik.");
+        if (Remote.Contains("..", StringComparison.Ordinal) || Remote.Any(char.IsControl))
+            throw new InvalidOperationException("Недопустимый путь к папке на сервере.");
+    }
+}
+
+internal static class SftpSync
+{
+    private const string Folder = "Sputnik-sync-v1";
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
+
+    internal static string CacheDirectory(string data, string profile) =>
+        Path.Combine(data, "sync-remote", string.Concat(profile.Select(c => char.IsLetterOrDigit(c) ? c : '_')));
+
+    // expected == null: accept any key and report it (first contact); otherwise it must match.
+    internal static SftpClient Connect(SftpSettings settings, string? expected, out string fingerprint)
+    {
+        string seen = "";
+        bool mismatch = false;
+        var info = new ConnectionInfo(settings.Host.Trim(), settings.Port, settings.User.Trim(), new PasswordAuthenticationMethod(settings.User.Trim(), settings.Password)) { Timeout = Timeout };
+        var client = new SftpClient(info) { OperationTimeout = TimeSpan.FromSeconds(60) };
+        client.HostKeyReceived += (_, e) =>
+        {
+            seen = e.FingerPrintSHA256;
+            e.CanTrust = string.IsNullOrEmpty(expected) || string.Equals(expected, seen, StringComparison.Ordinal);
+            mismatch = !e.CanTrust;
+        };
+        try { client.Connect(); }
+        catch (Exception error)
+        {
+            client.Dispose();
+            throw Translate(error, mismatch);
+        }
+        fingerprint = seen;
+        return client;
+    }
+
+    private static Exception Translate(Exception error, bool mismatch)
+    {
+        if (mismatch)
+            return new InvalidOperationException("Ключ сервера изменился. Если вы не меняли сервер, подключение небезопасно. Нажмите «Проверить подключение», чтобы подтвердить новый ключ.");
+        return error switch
+        {
+            Renci.SshNet.Common.SshAuthenticationException => new InvalidOperationException("Сервер отклонил логин или пароль."),
+            Renci.SshNet.Common.SshConnectionException or System.Net.Sockets.SocketException => new InvalidOperationException("Не удалось подключиться к серверу. Проверьте адрес, порт и интернет."),
+            Renci.SshNet.Common.SshOperationTimeoutException => new InvalidOperationException("Сервер не отвечает."),
+            _ => error
+        };
+    }
+
+    private static string Root(SftpClient client, SftpSettings settings)
+    {
+        string remote = settings.Remote.Trim().Replace('\\', '/');
+        if (remote == "~") remote = client.WorkingDirectory;
+        else if (remote.StartsWith("~/", StringComparison.Ordinal)) remote = client.WorkingDirectory.TrimEnd('/') + "/" + remote.Substring(2);
+        else if (!remote.StartsWith("/", StringComparison.Ordinal)) remote = client.WorkingDirectory.TrimEnd('/') + "/" + remote;
+        return remote.TrimEnd('/');
+    }
+
+    private static void EnsureDirectory(SftpClient client, string path)
+    {
+        string current = "";
+        foreach (string part in path.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            current += "/" + part;
+            if (!client.Exists(current)) client.CreateDirectory(current);
+        }
+    }
+
+    // Checks login and folder access without changing anything.
+    internal static string Test(SftpSettings settings, out string fingerprint)
+    {
+        settings.Validate();
+        using var client = Connect(settings, settings.Fingerprint.Length > 0 ? settings.Fingerprint : null, out fingerprint);
+        string root = Root(client, settings);
+        return client.Exists(root + "/" + Folder) ? "Подключение работает, папка найдена." :
+            client.Exists(root) ? "Подключение работает. Данные в папке появятся после первой синхронизации." :
+            "Подключение работает. Папка " + root + " будет создана при первой синхронизации.";
+    }
+
+    internal static void Download(SftpSettings settings, string cache)
+    {
+        using var client = Connect(settings, settings.Fingerprint.Length > 0 ? settings.Fingerprint : null, out _);
+        string sync = Root(client, settings) + "/" + Folder;
+        string target = Path.Combine(cache, Folder);
+        var names = new List<string>();
+        if (client.Exists(sync))
+        {
+            foreach (var file in client.ListDirectory(sync))
+            {
+                if (!file.IsRegularFile || !file.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || file.Name.Any(c => c is '/' or '\\' or ':')) continue;
+                if (file.Length > 128_000_000) throw new InvalidDataException("Файл синхронизации слишком велик.");
+                names.Add(file.Name);
+            }
+            if (names.Count > 100) throw new InvalidDataException("Слишком много устройств на сервере.");
+        }
+        Directory.CreateDirectory(target);
+        foreach (string old in Directory.GetFiles(target, "*.json")) File.Delete(old);
+        foreach (string name in names)
+        {
+            using var stream = File.Create(Path.Combine(target, name));
+            client.DownloadFile(sync + "/" + name, stream);
+        }
+    }
+
+    internal static void Upload(SftpSettings settings, string localFile)
+    {
+        using var client = Connect(settings, settings.Fingerprint.Length > 0 ? settings.Fingerprint : null, out _);
+        string sync = Root(client, settings) + "/" + Folder;
+        EnsureDirectory(client, sync);
+        string name = Path.GetFileName(localFile), temp = sync + "/" + name + ".tmp";
+        using (var stream = File.OpenRead(localFile))
+            client.UploadFile(stream, temp, true);
+        client.RenameFile(temp, sync + "/" + name, true);
+    }
+}
