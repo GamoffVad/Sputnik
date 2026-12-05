@@ -34,13 +34,15 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         void Notify(string text, bool failed) => MessageBox.Show(Host.Owner, text, "Спутник", MessageBoxButton.OK, failed ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
-        // ── Status card: what is happening now, one switch, one button ──────────────
+        // Compact status card: title + switch on the first line, status + sync button on the second.
         var enabled = new CheckBox { Content = "Включена", IsChecked = config["enabled"]?.GetValue<bool>() == true, VerticalAlignment = VerticalAlignment.Center };
         enabled.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
-        var headline = Text("", size: 14);
+        var headline = Text("", size: 13);
         headline.FontWeight = FontWeights.SemiBold;
+        headline.VerticalAlignment = VerticalAlignment.Center;
         var status = Status();
         status.TextWrapping = TextWrapping.Wrap;
+        status.VerticalAlignment = VerticalAlignment.Center;
         status.Text = data[sync.Active]?.ToString() ?? "Синхронизация ещё не выполнялась.";
         void Headline() => headline.Text = enabled.IsChecked == true ? "Синхронизация включена" : "Синхронизация выключена";
         Headline();
@@ -55,24 +57,42 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             }
             catch (Exception error) { status.Text = error.Message; Notify(error.Message, true); }
         }, true);
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        texts.Children.Add(headline);
-        texts.Children.Add(status);
-        var right = new StackPanel { Orientation = Orientation.Vertical, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(10, 0, 0, 0) };
-        enabled.Margin = new Thickness(0, 0, 0, 6);
-        right.Children.Add(enabled);
-        right.Children.Add(syncNow);
-        var cardRow = new DockPanel();
-        DockPanel.SetDock(right, Dock.Right);
-        cardRow.Children.Add(right);
-        cardRow.Children.Add(texts);
-        var card = new Border { Child = cardRow, Padding = new Thickness(12, 10, 12, 10), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 2, 0, 0) };
+        var helpTip = new TextBlock
+        {
+            Text = "Заметки, избранное, даты, напоминания и задачи появятся на всех ваших компьютерах. Питомцы, чат, ключи и горячие клавиши остаются на этом.\n\n• Изменения проверяются раз в минуту.\n• При одновременном редактировании сохраняется копия с пометкой «конфликт».\n• Удаления запоминаются для компьютеров, которые были выключены.\n• Перед каждым применением чужих изменений делается резервная копия.\n• Токен, пароль и ключ хранятся зашифрованно и доступны только вашей учётной записи Windows.\n\nGitHub: данные лежат в вашем приватном репозитории; токен нужен только этому приложению.\nСервер: подойдёт любой сервер с SSH, папка создаётся автоматически.\nПапка: выберите одну и ту же папку на обоих компьютерах (сетевую или облачную).",
+            TextWrapping = TextWrapping.Wrap, MaxWidth = 340, FontSize = 12
+        };
+        var help = new Button
+        {
+            Content = "?", Width = 22, Height = 22, Padding = new Thickness(0), FontWeight = FontWeights.SemiBold,
+            ToolTip = new ToolTip { Content = helpTip }, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+        };
+        System.Windows.Controls.ToolTipService.SetInitialShowDelay(help, 100);
+        System.Windows.Controls.ToolTipService.SetShowDuration(help, 60000);
+        AutomationProperties.SetName(help, "Как это работает");
+        AutomationProperties.SetHelpText(help, helpTip.Text);
+        var title = new StackPanel { Orientation = Orientation.Horizontal };
+        title.Children.Add(headline);
+        title.Children.Add(help);
+        var cardGrid = new Grid();
+        cardGrid.ColumnDefinitions.Add(new ColumnDefinition());
+        cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        syncNow.Margin = new Thickness(10, 6, 0, 0);
+        Grid.SetColumn(enabled, 1);
+        Grid.SetRow(status, 1);
+        Grid.SetRow(syncNow, 1);
+        Grid.SetColumn(syncNow, 1);
+        cardGrid.Children.Add(title);
+        cardGrid.Children.Add(enabled);
+        cardGrid.Children.Add(status);
+        cardGrid.Children.Add(syncNow);
+        var card = new Border { Child = cardGrid, Padding = new Thickness(10, 7, 10, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 8) };
         card.UseTheme(Border.BackgroundProperty, "Field");
         page.Children.Add(card);
-        page.Children.Add(Text("Заметки, избранное, даты, напоминания и задачи появятся на всех ваших компьютерах. Питомцы, чат, ключи и горячие клавиши остаются на этом.", "Muted", 12));
 
         // ── Step 1: where to keep the data ───────────────────────────────────────────
-        Heading("1. Где хранить данные");
         RadioButton Choice(string text, bool on)
         {
             var radio = new RadioButton { Content = text, IsChecked = on, GroupName = "syncMode", Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(10, 6, 10, 6) };
@@ -90,17 +110,12 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         stripFrame.UseTheme(Border.BackgroundProperty, "Field");
         page.Children.Add(stripFrame);
         var about = Text("", "Muted", 12);
-        about.Margin = new Thickness(0, 6, 0, 0);
-        page.Children.Add(about);
 
         // ── Step 2: connection details for the chosen place ──────────────────────────
-        Heading("2. Подключение");
 
-        var gitBox = new StackPanel();
-        gitBox.Children.Add(Text("Понадобится аккаунт GitHub и токен доступа. Токен — это пароль только для этого приложения.", "Muted", 12));
+        var gitBox = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         gitBox.Children.Add(Actions(
             Button("① Создать токен на GitHub", () => Open("https://github.com/settings/tokens/new?scopes=repo&description=Sputnik"))));
-        gitBox.Children.Add(Text("В окне токена выберите срок действия и нажмите «Generate token», затем скопируйте токен.", "Muted", 12));
         var token = new SecretBox("Токен GitHub", github?.Token ?? "", 300);
         Field(gitBox, "② Вставьте токен", token);
         var repo = new ComboBox { IsEditable = true, Text = github?.Repo ?? "", MinHeight = 28 };
@@ -149,8 +164,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             })));
         gitBox.Children.Add(repoStatus);
 
-        var serverBox = new StackPanel();
-        serverBox.Children.Add(Text("Подойдёт любой сервер с SSH (на Ubuntu он обычно уже включён). Папка на сервере создаётся автоматически.", "Muted", 12));
+        var serverBox = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         var host = Input("Адрес сервера", server?.Host ?? "", 253);
         var port = Input("Порт", (server?.Port ?? 22).ToString(), 5);
         var user = Input("Логин", server?.User ?? "", 100);
@@ -166,7 +180,6 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         hostRow.Children.Add(hostField);
         hostRow.Children.Add(portField);
         serverBox.Children.Add(hostRow);
-        Field(serverBox, "Логин", user);
         string fingerprint = server?.Fingerprint ?? "";
         string keyPem = server?.Key ?? "", pubKey = server?.PublicKey ?? "";
         RadioButton AuthChoice(string text, bool on)
@@ -176,18 +189,25 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             return radio;
         }
         var viaPassword = AuthChoice("Пароль", keyPem.Length == 0);
-        var viaKey = AuthChoice("SSH-ключ (надёжнее)", keyPem.Length > 0);
+        var viaKey = AuthChoice("SSH-ключ", keyPem.Length > 0);
         var authStrip = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
         authStrip.Children.Add(viaPassword);
         authStrip.Children.Add(viaKey);
         var authFrame = new Border { Child = authStrip, Padding = new Thickness(3), CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 2, 0, 6) };
         authFrame.UseTheme(Border.BackgroundProperty, "Field");
         serverBox.Children.Add(authFrame);
-        var passwordBox = new StackPanel();
+        var credRow = new Grid();
+        credRow.ColumnDefinitions.Add(new ColumnDefinition());
+        credRow.ColumnDefinitions.Add(new ColumnDefinition());
+        var loginField = Labeled("Логин", user);
+        var passwordBox = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
         Field(passwordBox, "Пароль", password);
-        serverBox.Children.Add(passwordBox);
+        Grid.SetColumn(passwordBox, 1);
+        credRow.Children.Add(loginField);
+        credRow.Children.Add(passwordBox);
+        serverBox.Children.Add(credRow);
         var keyBox = new StackPanel();
-        keyBox.Children.Add(Text("Ключ — это замена пароля. Введите пароль сервера один раз: приложение создаст ключ, добавит его на сервер и дальше будет входить без пароля. Пароль нигде не сохраняется.", "Muted", 12));
+        keyBox.Children.Add(Text("Введите пароль сервера один раз: приложение создаст ключ, добавит его на сервер и дальше войдёт без пароля.", "Muted", 12));
         var keyStatus = Text("", "Muted", 12);
         keyStatus.Margin = new Thickness(0, 4, 0, 0);
         var commandBox = new StackPanel();
@@ -202,7 +222,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             command.Text = pubKey.Length > 0 ? SshKeys.InstallCommand(pubKey) : "";
         }
         var oncePassword = new SecretBox("Пароль сервера (один раз)", "", 200);
-        Field(keyBox, "Пароль сервера. Нужен один раз, чтобы добавить ключ. Не сохраняется", oncePassword);
+        Field(keyBox, "Пароль сервера (нужен один раз, не сохраняется)", oncePassword);
         keyBox.Children.Add(Actions(
             AsyncButton("Создать ключ и добавить на сервер", async () =>
             {
@@ -236,7 +256,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 }
                 catch (Exception error) { keyStatus.Text = error.Message; }
             }, true),
-            AsyncButton("Создать ключ вручную", async () =>
+            AsyncButton("Вручную", async () =>
             {
                 try
                 {
@@ -249,7 +269,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 }
                 catch (Exception error) { keyStatus.Text = error.Message; }
             }),
-            Button("Выбрать файл ключа…", () =>
+            Button("Из файла…", () =>
             {
                 var picker = new OpenFileDialog { Title = "Закрытый SSH-ключ (например id_rsa или id_ed25519)", CheckFileExists = true };
                 if (picker.ShowDialog(Host.Owner) != true) return;
@@ -267,17 +287,21 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         void Auth()
         {
             passwordBox.Visibility = viaPassword.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            Grid.SetColumnSpan(loginField, viaKey.IsChecked == true ? 2 : 1);
             keyBox.Visibility = viaKey.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         }
         viaPassword.Click += (_, _) => Auth();
         viaKey.Click += (_, _) => Auth();
         Auth();
-        Field(serverBox, "Папка на сервере, например /home/user/sputnik", remote);
-        var browseHost = new StackPanel();
-        serverBox.Children.Add(browseHost);
+        var browseSlot = new ContentControl { Margin = new Thickness(6, 0, 0, 0) };
+        var remoteRow = new DockPanel();
+        DockPanel.SetDock(browseSlot, Dock.Right);
+        remoteRow.Children.Add(browseSlot);
+        remoteRow.Children.Add(remote);
+        Field(serverBox, "Папка на сервере, например /home/user/sputnik", remoteRow);
 
-        var folderBox = new StackPanel();
-        folderBox.Children.Add(Text("Выберите одну и ту же папку на обоих компьютерах: сетевую или папку облачного клиента (Яндекс Диск, OneDrive и т. п.).", "Muted", 12));
+        var folderBox = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
+        folderBox.Children.Add(Text("Одна и та же папка на обоих компьютерах: сетевая или папка облачного клиента.", "Muted", 12));
         var folder = Input("Общая папка", server is null && github is null ? config["folder"]?.ToString() ?? "" : "", 2000);
         Field(folderBox, "Папка", folder);
         folderBox.Children.Add(Button("Выбрать папку…", () =>
@@ -316,7 +340,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             bool useKey = viaKey.IsChecked == true;
             return new SftpSettings(address, number, user.Text.Trim(), useKey ? "" : password.Password, remote.Text.Trim(), fingerprint, useKey ? keyPem : "", useKey ? pubKey : "");
         }
-        browseHost.Children.Add(Actions(AsyncButton("Выбрать или создать папку на сервере…", async () =>
+        browseSlot.Content = AsyncButton("Обзор…", async () =>
         {
             try
             {
@@ -342,7 +366,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 if (dialog.ShowDialog() == true) { remote.Text = dialog.SelectedPath; status.Text = "Выбрана папка на сервере: " + dialog.SelectedPath; }
             }
             catch (Exception error) { status.Text = error.Message; }
-        })));
+        });
         GitHubSettings CurrentHub() => new(repo.Text.Trim(), github?.Branch ?? "", github?.Folder ?? "", token.Password);
         void Save()
         {
@@ -394,35 +418,12 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             }
             catch (Exception error) { status.Text = error.Message; Notify(error.Message, true); }
         });
-        page.Children.Add(Actions(Button("Сохранить", () => { Save(); status.Text = "Настройки сохранены."; }, true), test));
-
-        var helpTip = new TextBlock
-        {
-            Text = "• Изменения проверяются раз в минуту.\n• При одновременном редактировании сохраняется копия с пометкой «конфликт».\n• Удаления запоминаются для компьютеров, которые были выключены.\n• Перед каждым применением чужих изменений делается резервная копия.\n• Токен, пароль и ключ хранятся зашифрованно и доступны только вашей учётной записи Windows.",
-            TextWrapping = TextWrapping.Wrap, MaxWidth = 320, FontSize = 12
-        };
-        var help = new Button
-        {
-            Content = "?", Width = 24, Height = 24, Padding = new Thickness(0), FontWeight = FontWeights.SemiBold,
-            ToolTip = new ToolTip { Content = helpTip }, Margin = new Thickness(0, 12, 0, 0), HorizontalAlignment = HorizontalAlignment.Left
-        };
-        System.Windows.Controls.ToolTipService.SetInitialShowDelay(help, 100);
-        System.Windows.Controls.ToolTipService.SetShowDuration(help, 60000);
-        AutomationProperties.SetName(help, "Как это работает");
-        AutomationProperties.SetHelpText(help, helpTip.Text);
-        var helpRow = new StackPanel { Orientation = Orientation.Horizontal };
-        helpRow.Children.Add(help);
-        var helpLabel = Text("Как это работает", "Muted", 12);
-        helpLabel.Margin = new Thickness(8, 12, 0, 0);
-        helpLabel.VerticalAlignment = VerticalAlignment.Center;
-        helpRow.Children.Add(helpLabel);
-        page.Children.Add(helpRow);
-        page.Children.Add(Button("Открыть резервные копии", () =>
+        page.Children.Add(Actions(Button("Сохранить", () => { Save(); status.Text = "Настройки сохранены."; }, true), test, Button("Резервные копии", () =>
         {
             string path = System.IO.Path.Combine(DataDirectory, "sync-backups");
             System.IO.Directory.CreateDirectory(path);
             Process.Start(new ProcessStartInfo("explorer.exe", "\"" + path + "\"") { UseShellExecute = true });
-        }));
+        })));
     }
     private void ShowModules()
     {

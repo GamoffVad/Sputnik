@@ -46,7 +46,7 @@ partial class Check
         }
         foreach (var (mode, label) in new[] { (0, "github"), (1, "server"), (1, "server-key") })
         {
-            window.Width = 450; window.Height = 760;
+            window.Width = 450; window.Height = 620;
             open("sync"); Layout(window); Pump();
             var radios = Find<System.Windows.Controls.RadioButton>(window).ToArray();
             if (radios.Length > mode) { radios[mode].IsChecked = true; radios[mode].RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
