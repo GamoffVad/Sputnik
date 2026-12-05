@@ -117,7 +117,8 @@ public partial class MainWindow
         key.PasswordChanged += (_, _) => { if (copying) return; copying = true; keyText.Text = key.Password; copying = false; };
         keyText.TextChanged += (_, _) => { if (copying) return; copying = true; key.Password = keyText.Text; copying = false; UpdateKeyHint(); };
         var eye = WorkspaceUi.IconButton("Показать ключ", EyeIcon);
-        eye.Width = eye.Height = 26;
+        eye.Width = eye.Height = 28;
+        eye.Padding = new Thickness(3);
         eye.Background = System.Windows.Media.Brushes.Transparent;
         eye.BorderThickness = new Thickness(0);
         eye.HorizontalAlignment = HorizontalAlignment.Right;
@@ -140,13 +141,14 @@ public partial class MainWindow
         };
         // Trash button: erases the stored key from this computer (after confirmation) and rebuilds the page.
         var erase = WorkspaceUi.IconButton("Удалить сохранённый ключ", "M3 4H13 M6 4V2H10V4 M4 4L5 14H11L12 4 M7 7V11 M9 7V11");
-        erase.Width = erase.Height = 26;
+        erase.Width = erase.Height = 28;
+        erase.Padding = new Thickness(3);
         erase.Background = System.Windows.Media.Brushes.Transparent;
         erase.BorderThickness = new Thickness(0);
         erase.HorizontalAlignment = HorizontalAlignment.Right;
-        erase.Margin = new Thickness(0, 0, 32, 0);
+        erase.Margin = new Thickness(0, 0, 33, 0);
         erase.Visibility = savedHint is null ? Visibility.Collapsed : Visibility.Visible;
-        if (savedHint is not null) key.Padding = keyText.Padding = new Thickness(8, 2, 62, 2);
+        if (savedHint is not null) key.Padding = keyText.Padding = new Thickness(8, 2, 64, 2);
         erase.Click += (_, _) =>
         {
             if (MessageBox.Show(this, "Удалить сохранённый API-ключ? Он будет стёрт с этого компьютера.", "Спутник",
