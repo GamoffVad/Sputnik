@@ -169,3 +169,38 @@ internal static class SftpSync
         client.RenameFile(temp, sync + "/" + name, true);
     }
 }
+
+internal static class SftpKeyInstall
+{
+    // Reads the server's host key without sending any credentials (the connection is refused on purpose).
+    internal static string ProbeFingerprint(string host, int port)
+    {
+        string seen = "";
+        var info = new ConnectionInfo(host.Trim(), port, "probe", new PasswordAuthenticationMethod("probe", "probe")) { Timeout = TimeSpan.FromSeconds(15) };
+        using var client = new SshClient(info);
+        client.HostKeyReceived += (_, e) => { seen = e.FingerPrintSHA256; e.CanTrust = false; };
+        try { client.Connect(); } catch (Exception) { }
+        if (seen.Length == 0) throw new InvalidOperationException("Не удалось подключиться к серверу. Проверьте адрес и порт.");
+        return seen;
+    }
+
+    // Logs in once with the password and appends the public key to authorized_keys.
+    internal static void Install(string host, int port, string user, string password, string fingerprint, string publicKey)
+    {
+        if (publicKey.Any(c => c is '\'' or '\n' or '\r')) throw new InvalidOperationException("Недопустимый ключ.");
+        bool mismatch = false;
+        var info = new ConnectionInfo(host.Trim(), port, user.Trim(), new PasswordAuthenticationMethod(user.Trim(), password)) { Timeout = TimeSpan.FromSeconds(20) };
+        using var client = new SshClient(info);
+        client.HostKeyReceived += (_, e) => { e.CanTrust = string.Equals(e.FingerPrintSHA256, fingerprint, StringComparison.Ordinal); mismatch = !e.CanTrust; };
+        try { client.Connect(); }
+        catch (Exception error)
+        {
+            throw mismatch ? new InvalidOperationException("Ключ сервера изменился. Подключение остановлено.") :
+                error is Renci.SshNet.Common.SshAuthenticationException ? new InvalidOperationException("Сервер отклонил логин или пароль.") :
+                new InvalidOperationException("Не удалось подключиться к серверу: " + error.Message);
+        }
+        var result = client.RunCommand(SshKeys.InstallCommand(publicKey));
+        if (result.ExitStatus != 0)
+            throw new InvalidOperationException("Не удалось добавить ключ на сервер: " + result.Error.Trim());
+    }
+}

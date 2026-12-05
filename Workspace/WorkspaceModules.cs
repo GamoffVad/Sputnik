@@ -166,6 +166,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         hostRow.Children.Add(portField);
         serverBox.Children.Add(hostRow);
         Field(serverBox, "Логин", user);
+        string fingerprint = server?.Fingerprint ?? "";
         string keyPem = server?.Key ?? "", pubKey = server?.PublicKey ?? "";
         RadioButton AuthChoice(string text, bool on)
         {
@@ -185,7 +186,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         Field(passwordBox, "Пароль", password);
         serverBox.Children.Add(passwordBox);
         var keyBox = new StackPanel();
-        keyBox.Children.Add(Text("Ключ — это пара файлов вместо пароля. Закрытая часть хранится в приложении зашифрованно, открытую нужно один раз добавить на сервер.", "Muted", 12));
+        keyBox.Children.Add(Text("Ключ — это замена пароля. Введите пароль сервера один раз: приложение создаст ключ, добавит его на сервер и дальше будет входить без пароля. Пароль нигде не сохраняется.", "Muted", 12));
         var keyStatus = Text("", "Muted", 12);
         keyStatus.Margin = new Thickness(0, 4, 0, 0);
         var commandBox = new StackPanel();
@@ -199,8 +200,42 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             commandBox.Visibility = pubKey.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             command.Text = pubKey.Length > 0 ? SshKeys.InstallCommand(pubKey) : "";
         }
+        var oncePassword = new SecretBox("Пароль сервера (один раз)", "", 200);
+        Field(keyBox, "Пароль сервера. Нужен один раз, чтобы добавить ключ. Не сохраняется", oncePassword);
         keyBox.Children.Add(Actions(
-            AsyncButton("Создать ключ", async () =>
+            AsyncButton("Создать ключ и добавить на сервер", async () =>
+            {
+                try
+                {
+                    string address = host.Text.Trim(), login = user.Text.Trim(), secret = oncePassword.Password;
+                    if (!int.TryParse(port.Text.Trim(), out int number) || number is < 1 or > 65535 || address.Length == 0 || login.Length == 0)
+                    { keyStatus.Text = "Сначала укажите адрес сервера, порт и логин."; return; }
+                    if (secret.Length == 0) { keyStatus.Text = "Введите пароль сервера. Он нужен один раз и не сохраняется."; return; }
+                    keyStatus.Text = "Проверка сервера…";
+                    string known = server is not null && server.Host == address && server.Port == number ? fingerprint : "";
+                    string seen = await Task.Run(() => SftpKeyInstall.ProbeFingerprint(address, number));
+                    if (known != seen)
+                    {
+                        var answer = MessageBox.Show(Host.Owner, "Это первое подключение к серверу " + address + ".\n\nОтпечаток ключа сервера:\nSHA256:" + seen +
+                            "\n\nДоверять этому серверу? Если отпечаток не совпадает с тем, что показывает ваш сервер, нажмите «Нет».",
+                            "Спутник", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                        if (answer != MessageBoxResult.Yes) { keyStatus.Text = "Отменено."; return; }
+                    }
+                    keyStatus.Text = "Создание ключа…";
+                    var (created, publicLine) = await Task.Run(SshKeys.Generate);
+                    keyStatus.Text = "Добавление ключа на сервер…";
+                    await Task.Run(() => SftpKeyInstall.Install(address, number, login, secret, seen, publicLine));
+                    keyPem = created;
+                    pubKey = publicLine;
+                    fingerprint = seen;
+                    oncePassword.Password = "";
+                    KeyView();
+                    commandBox.Visibility = Visibility.Collapsed;
+                    keyStatus.Text = "Готово: ключ создан и добавлен на сервер. Нажмите «Сохранить» и «Проверить подключение».";
+                }
+                catch (Exception error) { keyStatus.Text = error.Message; }
+            }, true),
+            AsyncButton("Создать ключ вручную", async () =>
             {
                 try
                 {
@@ -237,7 +272,6 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         viaKey.Click += (_, _) => Auth();
         Auth();
         Field(serverBox, "Папка на сервере, например /home/user/sputnik", remote);
-        string fingerprint = server?.Fingerprint ?? "";
 
         var folderBox = new StackPanel();
         folderBox.Children.Add(Text("Выберите одну и ту же папку на обоих компьютерах: сетевую или папку облачного клиента (Яндекс Диск, OneDrive и т. п.).", "Muted", 12));
