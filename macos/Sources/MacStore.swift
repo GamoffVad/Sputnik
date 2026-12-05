@@ -46,7 +46,7 @@ final class MacStore {
     func writeWorkspace(_ value: [String: Any]) throws { try write(value, to: workspace) }
 
     /// Data files shared in format with the Windows app; the web UI reads and writes them whole.
-    static let featureFiles: Set<String> = ["dates.json", "notification-settings.json"]
+    static let featureFiles: Set<String> = ["dates.json", "notification-settings.json", "focus.json"]
 
     func readFeature(_ name: String) throws -> Any {
         guard Self.featureFiles.contains(name) else { throw MacError("Недопустимое имя файла данных.") }

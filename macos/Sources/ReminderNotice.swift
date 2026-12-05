@@ -164,3 +164,28 @@ final class ReminderNoticePanel {
         panel.contentView = card
     }
 }
+
+/// Mirrors FocusClock.Tick: when the running interval is over, moves to the next phase (focus.json stays Windows-compatible).
+enum FocusRules {
+    /// Advances `value` when its interval has ended and returns the message to show; nil while the timer is not due.
+    static func tick(_ value: inout [String: Any], now: Double) -> String? {
+        guard value["running"] as? Bool == true, let due = (value["due"] as? NSNumber)?.doubleValue, due <= now else { return nil }
+        let phase = value["phase"] as? String ?? "work"
+        let every = max(1, (value["every"] as? NSNumber)?.intValue ?? 4)
+        var completed = (value["completed"] as? NSNumber)?.intValue ?? 0
+        if phase == "work" { completed += 1 }
+        value["completed"] = completed
+        let next = phase == "work" ? (completed % every == 0 ? "long" : "short") : "work"
+        let fallback = next == "work" ? 25 : next == "short" ? 5 : 15
+        let minutes = (value[next] as? NSNumber)?.intValue ?? fallback
+        value["phase"] = next
+        value["remaining"] = minutes * 60_000
+        let automatic = value["auto"] as? Bool == true
+        value["running"] = automatic
+        if automatic {
+            value["due"] = Int64(now) + Int64(minutes) * 60_000
+            value["cycle"] = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        }
+        return phase == "work" ? "Рабочий интервал завершён. Время отдохнуть." : "Перерыв завершён. Можно возвращаться к работе."
+    }
+}

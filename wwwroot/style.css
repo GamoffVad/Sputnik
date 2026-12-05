@@ -290,3 +290,8 @@ input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px color
 .date-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--background);color:var(--field-ink)}
 .compact .date-fields{gap:6px}
+.focus-time{font-size:36px;font-weight:600;font-variant-numeric:tabular-nums}
+.accent-text{color:var(--accent);font-size:18px}
+.calendar-bar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.day-checks{display:flex;flex-wrap:wrap;gap:6px 12px}
+.snooze-list{margin-top:8px}

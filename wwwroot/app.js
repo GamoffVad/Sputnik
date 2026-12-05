@@ -3,6 +3,8 @@ import {bindColorPicker} from './components/color-picker.js';
 import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
 import {SNOOZE_CHOICES,applyAction,dueReminder,isQuiet,nextOccurrence,soundOn} from './components/reminder-rules.js';
+import {calendarEntries,calendarRange,shiftDay} from './components/calendar-days.js';
+import {clockText,configureFocus,loadFocus,pauseFocus,phaseLabel,remaining,resetFocus,startFocus} from './components/focus-clock.js';
 import {KINDS,KIND_LABELS,addMany,ageIn,makeDate,nextOccurrence as nextDateOccurrence,parseDateList,validateDates} from './components/personal-dates.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -53,7 +55,7 @@ const id = () => crypto.randomUUID();
 const date = value => new Intl.DateTimeFormat('ru-RU', {dateStyle:'medium',timeStyle:'short'}).format(value);
 const defaultTheme = {name:'Графит',accent:'#a5e4f6',background:'#181c20',surface:'#23292f'};
 let builtins = [];
-const routes = [['home','Главная','house'],['pets','Питомцы','heart-pulse'],['notes','Заметки','notebook-pen'],['favorites','Избранное','bookmark'],['reminders','Напоминания','bell'],['dates','Даты','calendar-days'],['chat','Чат','message-circle'],['settings','Настройки','settings']];
+const routes = [['home','Главная','house'],['pets','Питомцы','heart-pulse'],['notes','Заметки','notebook-pen'],['favorites','Избранное','bookmark'],['reminders','Напоминания','bell'],['dates','Даты','calendar-days'],['tools','Инструменты','wrench'],['chat','Чат','message-circle'],['settings','Настройки','settings']];
 let state = {active:'klyaksa',themed:true,notes:[],favorites:[],reminders:[],messages:[]};
 let pets = builtins;
 let groups = [];
@@ -83,6 +85,7 @@ function save() {
 }
 function go(page, settingsTab = tab) {
   route = page; tab = settingsTab; menu = false; quick = false;
+  if(page==='tools')toolPage=null;
   if(page==='dates')loadDates().then(()=>{if(route==='dates')render();}).catch(error=>feedback(error.message));
   render(); main.focus({preventScroll:true});
 }
@@ -445,6 +448,118 @@ function openDateImport() {
   };
   form.elements.list.focus();
 }
+let toolPage=null, calDay=new Date(), calMode='day', focusState=null, notifySettings={};
+const toolTiles=[['notes','Все заметки','Поиск, открытие и удаление','notebook-pen'],['dates','Дни рождения и даты','Ежегодные события и предварительные уведомления','calendar-days'],['calendar','Календарь','Сегодня, неделя и месяц','calendar-days'],['dnd','Не беспокоить','Тихие часы и отложенные уведомления','bell'],['focus','Фокус','Рабочие интервалы и перерывы','timer']];
+const weekdayNames=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+const dayInput=value=>value.getFullYear()+'-'+String(value.getMonth()+1).padStart(2,'0')+'-'+String(value.getDate()).padStart(2,'0');
+async function loadToolData() {
+  const [list,prefs,focus]=await Promise.all([call('readData','dates.json'),call('readData','notification-settings.json'),call('readData','focus.json')]);
+  datesList=Array.isArray(list)?list:[];
+  notifySettings=prefs&&!Array.isArray(prefs)?prefs:{};
+  try {focusState=loadFocus(focus);} catch(error){focusState=loadFocus({});feedback(error.message);}
+}
+async function openTool(name) {
+  toolPage=name||null;
+  if(toolPage==='notes'){toolPage=null;go('notes');return;}
+  if(toolPage==='dates'){toolPage=null;go('dates');return;}
+  try {await loadToolData();} catch(error){feedback(error.message);}
+  render();
+  main.scrollTop=0;
+}
+function toolsPage() {
+  if(!toolPage)return head('Инструменты')+'<div class="list">'+toolTiles.map(([key,title,detail,icon])=>'<button class="list-row" data-tool="'+key+'">'+glyph(icon)+'<span>'+escape(title)+'<small class="muted">'+escape(detail)+'</small></span></button>').join('')+'</div>';
+  const pages={calendar:calendarPage,dnd:dndPage,focus:focusPage};
+  const titles=Object.fromEntries(toolTiles.map(([key,title])=>[key,title]));
+  return head(titles[toolPage]??'Инструменты',iconAction('Назад','back','data-tool=""'))+(pages[toolPage]??(()=>''))();
+}
+function calendarPage() {
+  const days=calendarRange(calDay,calMode);
+  const entries=calendarEntries(days,state.reminders,datesList);
+  const dayName=value=>new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long'}).format(value);
+  const modes=[['day','День'],['week','Неделя'],['month','Месяц']];
+  const shown=entries.filter(item=>days.length===1||item.reminders.length||item.dates.length);
+  const body=shown.map(item=>'<section class="panel calendar-day"><h2>'+escape(dayName(item.day))+'</h2>'+
+    item.reminders.map(r=>'<button class="list-row" data-edit-reminder="'+escape(r.id)+'">'+glyph('bell')+'<span>'+escape(r.title)+'<small class="muted">'+formatTime(new Date(r.due))+'</small></span></button>').join('')+
+    item.dates.map(d=>'<button class="list-row" data-edit-date="'+escape(d.id)+'">'+glyph('calendar-days')+'<span>'+escape(d.name)+'<small class="muted">'+KIND_LABELS[d.kind]+'</small></span></button>').join('')+
+    '</section>').join('');
+  return '<div class="form"><div class="calendar-bar">'+iconAction('Назад по времени','back','data-cal-step="-1"')+'<input type="date" id="calendar-date" aria-label="Дата календаря" value="'+dayInput(calDay)+'">'+iconAction('Вперёд по времени','open','data-cal-step="1"')+'</div>'+
+    '<div class="tabs" role="group" aria-label="Период">'+button('Сегодня','data-cal-today')+modes.map(([key,title])=>button(title,'role="tab" aria-selected="'+(calMode===key)+'" data-cal-mode="'+key+'"')).join('')+'</div></div>'+
+    (body||empty('На выбранный период событий нет.'))+button('Добавить напоминание','class="primary" id="calendar-add-reminder"');
+}
+async function saveNotifySettings(value) {
+  await call('writeData',{name:'notification-settings.json',value});
+  notifySettings=value;prefsLoadedAt=0;
+}
+function dndPage() {
+  const s=notifySettings;
+  const manual=s.manual===true&&(s.until==null||s.until>Date.now());
+  const clock=minutes=>String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+  const days=Array.isArray(s.days)?s.days:[0,1,2,3,4,5,6];
+  return '<p class="muted" role="status">'+(isQuiet(s)?'Уведомления отложены до окончания тихих часов.':'Уведомления включены.')+'</p>'+
+    '<form class="form" id="dnd-form"><section class="toggles"><label><input type="checkbox" name="manual"'+(manual?' checked':'')+'>Не беспокоить сейчас</label>'+
+    '<label>Продолжительность<select name="duration"><option value="0">До выключения вручную</option><option value="1">На 1 час</option><option value="2">На 2 часа</option></select></label>'+
+    '<label><input type="checkbox" name="sound"'+(s.sound!==false?' checked':'')+'>Звук напоминаний</label>'+
+    '<label><input type="checkbox" name="schedule"'+(s.schedule===true?' checked':'')+'>Тихие часы по расписанию</label></section>'+
+    '<div class="date-fields"><label>С<input type="time" name="start" required value="'+clock(s.start??1320)+'"></label><label>До<input type="time" name="end" required value="'+clock(s.end??540)+'"></label></div>'+
+    '<section class="toggles day-checks">'+[1,2,3,4,5,6,0].map(i=>'<label><input type="checkbox" name="day" value="'+i+'"'+(days.includes(i)?' checked':'')+'>'+weekdayNames[i]+'</label>').join('')+'</section>'+
+    '<p class="muted">Для ночного интервала день относится ко времени его начала. Отложенные напоминания появятся после тихих часов.</p>'+
+    '<div class="actions">'+button('Сохранить','class="primary" type="submit"')+'</div></form>';
+}
+function bindDnd() {
+  const form=$('#dnd-form',main);
+  if(!form)return;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try {
+      const minutes=name=>{const [h,m]=form.elements[name].value.split(':').map(Number);return h*60+m;};
+      const hours=Number(form.elements.duration.value);
+      await saveNotifySettings({manual:form.elements.manual.checked,until:hours===0?null:Date.now()+hours*3600000,sound:form.elements.sound.checked,
+        schedule:form.elements.schedule.checked,start:minutes('start'),end:minutes('end'),
+        days:[...form.querySelectorAll('[name="day"]:checked')].map(box=>Number(box.value)).sort()});
+      feedback('Настройки сохранены.');
+      render();
+    } catch(error){feedback(error.message);}
+  };
+}
+function focusPage() {
+  const f=focusState??loadFocus({});
+  return '<section class="panel stack focus-clock"><div class="accent-text" id="focus-phase">'+phaseLabel(f.phase)+'</div><div class="focus-time" id="focus-time" role="timer">'+clockText(focusRemaining())+'</div>'+
+    '<div class="actions">'+button(f.running?'Пауза':'Начать','class="primary" id="focus-toggle"')+button('Сбросить','id="focus-reset"')+'</div>'+
+    '<p class="muted" id="focus-done">Завершено рабочих интервалов: '+f.completed+'</p></section>'+
+    '<form class="form" id="focus-form"><div class="date-fields"><label>Работа, мин<input name="work" inputmode="numeric" required value="'+f.work+'"></label><label>Перерыв, мин<input name="rest" inputmode="numeric" required value="'+f.short+'"></label><label>Длинный, мин<input name="longer" inputmode="numeric" required value="'+f.long+'"></label></div>'+
+    '<label>Длинный перерыв после интервалов<input name="every" inputmode="numeric" required value="'+f.every+'"></label>'+
+    '<section class="toggles"><label><input type="checkbox" name="auto"'+(f.auto?' checked':'')+'>Начинать следующий этап автоматически</label></section>'+
+    '<div class="actions">'+button('Сохранить настройки','type="submit"')+'</div></form>';
+}
+const focusRemaining=()=>remaining(focusState??loadFocus({}),Date.now());
+async function storeFocus(next) {
+  await call('writeData',{name:'focus.json',value:next});
+  focusState=next;
+}
+function bindFocus() {
+  const form=$('#focus-form',main);
+  if(!form)return;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try {
+      const n=name=>Number(form.elements[name].value);
+      await storeFocus(configureFocus(focusState,{work:n('work'),rest:n('rest'),longer:n('longer'),every:n('every'),auto:form.elements.auto.checked}));
+      feedback('Настройки сохранены.');render();
+    } catch(error){feedback(error.message);}
+  };
+}
+// The native app advances finished intervals; the page only re-reads the file once a second and repaints the clock.
+async function refreshFocus() {
+  if(!(route==='tools'&&toolPage==='focus')||!$('#focus-time',main))return;
+  try {
+    const raw=await call('readData','focus.json');
+    const previous=focusState;
+    focusState=loadFocus(raw);
+    if(previous&&(previous.phase!==focusState.phase||previous.running!==focusState.running||previous.completed!==focusState.completed)&&!form_focused()){render();return;}
+  } catch(error){return;}
+  $('#focus-time',main).textContent=clockText(focusRemaining());
+}
+const form_focused=()=>Boolean(document.activeElement?.closest('#focus-form'));
 const minute = 60000;
 const repeatOptions = [
   ['none','Без повтора'], ['5','Каждые 5 минут'], ['10','Каждые 10 минут'],
@@ -694,11 +809,13 @@ function render() {
   settingsLink.innerHTML=glyph('settings')+'<span>Настройки</span>';
   settingsLink.setAttribute('aria-label','Настройки');
   settingsLink.classList.toggle('active',route==='settings');
-  const pages={home,pets:()=>head('Библиотека питомцев')+petList(),notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,settings,chat:()=>head('Чат с '+activePet().name)+ '<section class="panel">'+chatFeed()+composer()+'</section>'};
+  const pages={home,pets:()=>head('Библиотека питомцев')+petList(),notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,tools:toolsPage,settings,chat:()=>head('Чат с '+activePet().name)+ '<section class="panel">'+chatFeed()+composer()+'</section>'};
   main.innerHTML=pages[route]();
   bindPetList();
   bindAppearance();
   bindModelSettings();
+  bindDnd();
+  bindFocus();
   draw($('#active-sprite'),activePet().animations[motion],true);
   for(const feed of main.querySelectorAll('.feed')) feed.scrollTop=feed.scrollHeight;
   showNotice();
@@ -707,7 +824,7 @@ function render() {
 function renderSection() {
   const movements=desktopMotions.map((name,index)=>button(name,'class="list-row truncate" data-playback="clip" data-index="'+index+'"','play')).join('');
   const pages={
-    notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,
+    notes:notesPage,favorites:favoritesPage,reminders:remindersPage,dates:datesPage,tools:toolsPage,
     pets:()=>head('Питомцы')+petList(),
     chat:desktopChat,
     quick:desktopQuick,
@@ -721,6 +838,8 @@ function renderSection() {
   bindPetList();
   bindAppearance();
   bindModelSettings();
+  bindDnd();
+  bindFocus();
   showNotice();
 }
 
@@ -736,6 +855,7 @@ async function openSection(section) {
   try {
     if(section==='motion') {desktopMotions=await call('desktopMotions');desktopPlaybackState=(await call('desktopPlaybackState'))??desktopPlaybackState;}
     if(section==='dates') await loadDates();
+    toolPage=null;
     if(section==='manage') autoStart=await call('autoStart');
     if(section==='theme') appearanceFonts=(await call('appearanceFonts'))??appearanceFonts;
     if(section==='sharing') shareChannels=await call('shareChannels');
@@ -996,7 +1116,9 @@ function openFavorite(existing) {
   $('#remove-favorite',dialog)?.addEventListener('click',()=>{state.favorites=state.favorites.filter(f=>f.id!==existing.id);save();closeView();});
 }
 function openReminder(existing) {
-  const initial=new Date(existing?.due??Date.now()+600000);
+  const template=existing&&!existing.id?existing:null;
+  if(template)existing=undefined;
+  const initial=new Date(existing?.due??template?.due??Date.now()+600000);
   let repeat=existing?.repeat??'none';
   let day=initial;
   let hours=initial.getHours(), minutes=initial.getMinutes();
@@ -1211,6 +1333,7 @@ document.addEventListener('input',event=>{
     window.noteQuery=input.value;pageNumbers.delete('notes');render();
     const search=$('#note-search');search.focus();search.setSelectionRange(caret,caret);
   }
+  if(input.id==='calendar-date'&&input.value){const [y,m,d]=input.value.split('-').map(Number);calDay=new Date(y,m-1,d);render();return;}
   if(input.id==='theme-toggle'){state.themed=input.checked;state.appearanceMode=input.checked?'pet':'default';save();render();}
   if(input.id==='autostart')call('setAutoStart',input.checked).then(()=>{autoStart=input.checked;}).catch(error=>{input.checked=autoStart;feedback(error.message);});
 });
@@ -1244,6 +1367,10 @@ document.addEventListener('click',async event=>{
     if(d.snoozeMenu){snoozeOpen=!snoozeOpen;showNotice();return;}
     if(d.snooze){const r=state.reminders.find(x=>x.id===d.snooze);if(r){applyAction(r,d.command??'snooze:10',Date.now());snoozeOpen=false;noticeId=null;dismissed.delete(r.id);save();render();}return;}
     if(d.editFavorite){editFavoriteRow(b.closest('.favorite-row'),state.favorites.find(x=>x.id===d.editFavorite));return;}
+    if(d.tool!==undefined){await openTool(d.tool);return;}
+    if(d.calMode){calMode=d.calMode;render();return;}
+    if('calToday' in d){calDay=new Date();calMode='day';render();return;}
+    if(d.calStep){calDay=shiftDay(calDay,calMode,Number(d.calStep));render();return;}
     if(d.editDate){openDate(datesList.find(x=>x.id===d.editDate));return;}
     if(d.editReminder){openReminder(state.reminders.find(x=>x.id===d.editReminder));return;}
     switch (b.id) {
@@ -1253,6 +1380,9 @@ document.addEventListener('click',async event=>{
       case 'add-favorite':openFavorite();break;
       case 'add-reminder':openReminder();break;
       case 'add-date':openDate();break;
+      case 'calendar-add-reminder':openReminder({due:new Date(calDay.getFullYear(),calDay.getMonth(),calDay.getDate(),9).getTime()});break;
+      case 'focus-toggle':await storeFocus(focusState.running?pauseFocus(focusState,Date.now()):startFocus(focusState,Date.now()));render();break;
+      case 'focus-reset':await storeFocus(resetFocus(focusState));render();break;
       case 'import-dates':openDateImport();break;
       case 'add-note': {
         const note={id:id(),title:'',body:'',pinned:false,created:Date.now()};
@@ -1303,7 +1433,7 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.pet-dropdown'))closePetList();});
 window.addEventListener('pagehide',()=>{if(saveTimer)save();});
 window.addEventListener('resize',()=>{
-  if(!subpage&&!noteEditing&&['chat','quick','favorites','notes','reminders','dates','motion','pets'].includes(desktopSection))
+  if(!subpage&&!noteEditing&&['chat','quick','favorites','notes','reminders','dates','tools','motion','pets'].includes(desktopSection))
     renderSection();
 });
 try {
@@ -1314,5 +1444,5 @@ try {
   pets=[...builtins,...installed];
   const first=await call('ready');
   if(first) await openSection(first); else render();
-  setInterval(showNotice,1000);
+  setInterval(()=>{showNotice();refreshFocus();},1000);
 } catch(error){main.textContent=error.message;}

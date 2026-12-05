@@ -197,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Section("favorites", "Сайты и программы", "link"),
         Section("reminders", "Напоминания", "bell"),
         Section("dates", "Дни рождения и даты", "calendar"),
+        Section("tools", "Инструменты", "wrench.and.screwdriver"),
         Section("motion", "Движения", "play"),
         Section("pets", "Питомцы", "pawprint"),
         Section("theme", "Внешний вид", "paintpalette"),
@@ -536,7 +537,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let heights: [String: CGFloat] = [
             "notes": 376, "model": 430, "theme": 540, "motion": 390, "pets": 390, "manage": 330,
-            "chat": 465, "favorites": 446, "reminders": 420, "dates": 440, "sharing": 400,
+            "chat": 465, "favorites": 446, "reminders": 420, "dates": 440, "tools": 440, "sharing": 400,
         ]
         let screen = pet.window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
         let size = CGSize(width: min(490, (screen?.width ?? 520)-24),
@@ -1024,6 +1025,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func checkReminders() {
+        tickFocus()
         guard !quickBusy, browser?.panel.isVisible != true, reminderNotice == nil, let store,
               let rows = store.readWorkspace()["reminders"] as? [[String: Any]] else { return }
         let prefs = store.readSettings("notification-settings.json")
@@ -1032,6 +1034,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let row = ReminderRules.pending(rows, now: now, dismissed: dismissedReminders),
               let id = row["id"] as? String, let title = row["title"] as? String else { return }
         showReminderNotice(id: id, title: title, due: ReminderRules.due(row), sound: ReminderRules.soundOn(prefs))
+    }
+
+    /// Advances the focus timer (focus.json) when an interval ends, even while the panel is closed.
+    private func tickFocus() {
+        guard let store else { return }
+        var value = store.readSettings("focus.json")
+        guard value["running"] as? Bool == true else { return }
+        let prefs = store.readSettings("notification-settings.json")
+        if ReminderRules.isQuiet(prefs) { return }
+        guard let message = FocusRules.tick(&value, now: Date().timeIntervalSince1970 * 1_000) else { return }
+        do { try store.writeSettings(value, name: "focus.json") } catch { return }
+        if ReminderRules.soundOn(prefs) { ReminderRules.playSound() }
+        showMessage("Фокус. " + message)
     }
 
     private func showReminderNotice(id: String, title: String, due: Double, sound: Bool) {
