@@ -391,6 +391,14 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             catch (Exception error) { status.Text = error.Message; }
         });
         page.Children.Add(Actions(Button("Сохранить", () => { Save(); status.Text = "Настройки сохранены."; }, true), test));
+        // The card with the status is at the top of a long page: repeat every new message under the buttons.
+        var result = Status();
+        result.TextWrapping = TextWrapping.Wrap;
+        result.Visibility = Visibility.Collapsed;
+        result.Margin = new Thickness(0, 4, 0, 0);
+        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
+            .AddValueChanged(status, (_, _) => { result.Text = status.Text; result.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; });
+        page.Children.Add(result);
 
         var helpTip = new TextBlock
         {
