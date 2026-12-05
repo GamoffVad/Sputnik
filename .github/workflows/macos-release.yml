@@ -35,6 +35,7 @@ jobs:
           node tests/modules-check.mjs
           node tests/sync-check.mjs
           node tests/sync-run-check.mjs
+          node tests/data-files-check.mjs
       - name: Prepare schema-3 pet import fixture
         run: |
           python3 macos/make_smoke_pet.py wwwroot/assets/pets.json "$RUNNER_TEMP/smoke-pet.pet"

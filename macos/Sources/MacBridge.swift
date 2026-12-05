@@ -49,6 +49,16 @@ enum MacBridge {
             return try await weatherFetch(values)
         case "syncPickFolder", "syncFolderRead", "syncFolderWrite", "syncGitHub", "syncToken", "syncBackup":
             return try await SyncRemote.execute(action, values, store: store)
+        case "dataSave", "dataOpen", "dataBackup":
+            return try DataFilesNative.execute(action, values, store: store)
+        case "importModel":
+            // Like the Windows import: the address and model name are taken over, the API key stays only for the same address.
+            let base = try httpURL(values["url"] as? String ?? "")
+            guard base.query == nil, base.fragment == nil else { throw MacError("Базовый URL должен быть без параметров и фрагмента.") }
+            let name = (values["model"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard name.count <= 300 else { throw MacError("Недопустимый ID модели.") }
+            if base.absoluteString != (store.readSettings("model.json")["url"] as? String) { try writeKey(nil) }
+            try store.writeSettings(["url": base.absoluteString, "model": name], name: "model.json")
         case "settingsTab":
             if let id = payload as? String, AppDelegate.settingsTabs.contains(id) { AppDelegate.settingsLast = id }
         case "createNote":

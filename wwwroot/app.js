@@ -4,6 +4,7 @@ import {bindFontDropdown} from './components/font-dropdown.js';
 import {openPicker} from './components/picker-popover.js';
 import {addTask,deleteTask,formatTemperature,parseCities,readWeather,sameCity,toggleTask,validCity,weatherDescription} from './components/modules.js';
 import {parseQuickCommand,previewText} from './components/quick-command.js';
+import {KINDS as TRANSFER_KINDS,createPackage,fileName as transferFileName,mergeById,readPackage,settingsData,settingsPlan} from './components/data-files.js';
 import {activeProfile,readConfig,readStatus,sameLocation,syncNow,writeConfig} from './components/sync-run.js';
 import {validateConfig} from './components/sync-engine.js';
 import {SNAPSHOT_FILES,createProfile,deleteProfile,loadProfiles,renameProfile,switchProfile} from './components/profiles.js';
@@ -1131,7 +1132,7 @@ function renderSection() {
     chat:desktopChat,
     quick:desktopQuick,
     motion:()=>head('Движения')+'<div class="motion-toolbar" role="group" aria-label="Управление воспроизведением">'+iconAction(desktopPlaybackState.paused?'Продолжить':'Пауза',desktopPlaybackState.paused?'play':'pause','class="primary" data-playback="toggle-pause"')+'<button type="button" class="motion-shuffle" role="switch" aria-checked="'+desktopPlaybackState.shuffle+'" data-playback="shuffle" title="Выключено — движения воспроизводятся по порядку"><span>Случайный порядок</span><span class="motion-switch" aria-hidden="true"></span></button></div><div class="list motion-list">'+movements+'</div>',
-    manage:()=>head('Управление')+'<section class="panel toggles"><label><input type="checkbox" id="autostart" '+(autoStart?'checked':'')+'>Запускать питомца при входе в '+(isMac?'macOS':'Windows')+'</label></section>'+button('Горячие клавиши','id="manage-hotkeys"','settings'),
+    manage:()=>head('Управление')+'<section class="panel toggles"><label><input type="checkbox" id="autostart" '+(autoStart?'checked':'')+'>Запускать питомца при входе в '+(isMac?'macOS':'Windows')+'</label></section>'+button('Горячие клавиши','id="manage-hotkeys"','settings')+dataFilesSection(),
     theme:()=>head('Внешний вид')+settings(true),
     model:()=>head('Модель и API')+settings(true),
     sharing:sharingPage,
@@ -1184,6 +1185,59 @@ function settingsStrip(section) {
     return '<button type="button" class="settings-tab" data-settings-tab="'+key+'" title="'+escape(title)+'" aria-label="'+escape(title)+'"'+(selected?' aria-current="page"':'')+'>'+
       '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'+(selected?'<span>'+escape(title)+'</span>':'')+'</button>';
   }).join('')+'</nav>';
+}
+// Import and export of settings, reminders and dates (portable files of the Windows app), see components/data-files.js.
+let dataStatus='';
+function dataFilesSection() {
+  return '<section class="panel stack"><h2>Импорт и экспорт</h2><p class="muted">Файлы JSON того же формата, что в приложении для Windows. Импорт добавляет записи и обновляет совпадающие по ID, перед ним сохраняется резервная копия. Настройки переносятся без API-ключа, сочетания клавиш и автозапуск не переносятся. Заметки macOS в этом формате пока не передаются.</p>'+
+    TRANSFER_KINDS.map(([kind,title])=>'<div class="between"><span>'+escape(title)+'</span><div class="actions">'+button('Экспорт','data-data-action="export" data-transfer-kind="'+kind+'" aria-label="Экспорт: '+escape(title)+'"')+
+      button('Импорт','data-data-action="import" data-transfer-kind="'+kind+'" aria-label="Импорт: '+escape(title)+'"')+'</div></div>').join('')+
+    '<p class="muted" id="data-status" role="status">'+escape(dataStatus)+'</p></section>';
+}
+async function exportData(kind) {
+  let data;
+  if(kind==='settings'){const [model,channels]=await Promise.all([call('getModel'),call('shareChannels')]);data=settingsData(state,model,channels);}
+  else if(kind==='reminders')data=structuredClone(state.reminders);
+  else {const list=await call('readData','dates.json');data=Array.isArray(list)?list:[];}
+  const saved=await call('dataSave',{name:transferFileName(kind),text:JSON.stringify(createPackage(kind,data),null,2)});
+  return saved?'Сохранено: '+saved:'';
+}
+async function importData(kind) {
+  const text=await call('dataOpen');
+  if(text===null||text===undefined)return '';
+  const pack=readPackage(kind,text);
+  if(kind==='reminders'){
+    await call('dataBackup',{value:{reminders:state.reminders}});
+    const merged=mergeById(state.reminders,pack.data),before=state.reminders;
+    state.reminders=merged.items;
+    try{await call('save',structuredClone(state));}catch(error){state.reminders=before;throw error;}
+    return 'Импортировано записей: '+merged.count+'.';
+  }
+  if(kind==='dates'){
+    const current=await call('readData','dates.json'),list=Array.isArray(current)?current:[];
+    await call('dataBackup',{value:{dates:list}});
+    const merged=mergeById(list,pack.data);
+    validateDates(merged.items);
+    await call('writeData',{name:'dates.json',value:merged.items});
+    datesList=merged.items;
+    return 'Импортировано записей: '+merged.count+'.';
+  }
+  const [model,channels,fonts]=await Promise.all([call('getModel'),call('shareChannels'),call('appearanceFonts')]);
+  const plan=settingsPlan(pack.data,{petIds:pets.map(pet=>pet.id),fonts:Array.isArray(fonts)?fonts:[]});
+  await call('dataBackup',{value:{settings:settingsData(state,model,channels)}});
+  const before=state;
+  state={...state,...plan.patch};
+  try{await call('save',structuredClone(state));}catch(error){state=before;throw error;}
+  if(plan.model)await call('importModel',plan.model);
+  if(plan.channels)await call('saveShareChannels',plan.channels);
+  return 'Настройки импортированы и применены.'+(plan.skipped.length?' Пропущено: '+plan.skipped.join(', ')+'.':'');
+}
+async function dataAction(action,kind) {
+  const show=text=>{dataStatus=text;const target=$('#data-status',main);if(target)target.textContent=text;};
+  try {
+    show(action==='export'?await exportData(kind):await importData(kind));
+    if(action==='import'&&kind==='settings')render();
+  } catch(error){show(error.message);feedback(error.message);}
 }
 function sharingPage() {
   const page=pageOf(shareChannels,'sharing',pageRows(6,4),(channel,index)=>button(channel.name,
@@ -1696,6 +1750,7 @@ document.addEventListener('click',async event=>{
     if('openMeteo' in d){await call('open',{kind:'site',target:'https://open-meteo.com/'});return;}
     if(d.weatherRefresh!==undefined||b.id==='weather-refresh'){await updateWeather(true);return;}
     if(d.settingsTab){call('settingsTab',d.settingsTab).catch(()=>{});await openSection(d.settingsTab);return;}
+    if(d.dataAction){await dataAction(d.dataAction,d.transferKind);return;}
     if(d.tool!==undefined){await openTool(d.tool);return;}
     if(d.calMode){calMode=d.calMode;render();return;}
     if('calToday' in d){calDay=new Date();calMode='day';render();return;}
