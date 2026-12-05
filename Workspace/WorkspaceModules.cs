@@ -32,6 +32,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
             page.Children.Add(title);
         }
         void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        void Notify(string text, bool failed) => MessageBox.Show(Host.Owner, text, "Спутник", MessageBoxButton.OK, failed ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
         // ── Status card: what is happening now, one switch, one button ──────────────
         var enabled = new CheckBox { Content = "Включена", IsChecked = config["enabled"]?.GetValue<bool>() == true, VerticalAlignment = VerticalAlignment.Center };
@@ -52,7 +53,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 status.Text = "Синхронизация…";
                 status.Text = Desktop is { } app ? await app.SyncNow() : "Для синхронизации запустите установленное приложение.";
             }
-            catch (Exception error) { status.Text = error.Message; }
+            catch (Exception error) { status.Text = error.Message; Notify(error.Message, true); }
         }, true);
         var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(headline);
@@ -369,10 +370,12 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                 {
                     status.Text = "Подключение…";
                     var hub = CurrentHub();
-                    status.Text = await Task.Run(hub.Test);
+                    string ok = await Task.Run(hub.Test);
+                    status.Text = ok;
+                    Notify(ok, false);
                     return;
                 }
-                if (viaServer.IsChecked != true) { status.Text = "Для папки проверка не нужна: просто сохраните."; return; }
+                if (viaServer.IsChecked != true) { status.Text = "Для папки проверка не нужна: просто сохраните."; Notify(status.Text, false); return; }
                 var settings = Current();
                 if (server is not null && (server.Host != settings.Host || server.Port != settings.Port)) settings = settings with { Fingerprint = "" };
                 status.Text = "Подключение…";
@@ -387,18 +390,11 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
                     fingerprint = found;
                 }
                 status.Text = message;
+                Notify(message, false);
             }
-            catch (Exception error) { status.Text = error.Message; }
+            catch (Exception error) { status.Text = error.Message; Notify(error.Message, true); }
         });
         page.Children.Add(Actions(Button("Сохранить", () => { Save(); status.Text = "Настройки сохранены."; }, true), test));
-        // The card with the status is at the top of a long page: repeat every new message under the buttons.
-        var result = Status();
-        result.TextWrapping = TextWrapping.Wrap;
-        result.Visibility = Visibility.Collapsed;
-        result.Margin = new Thickness(0, 4, 0, 0);
-        System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty, typeof(TextBlock))
-            .AddValueChanged(status, (_, _) => { result.Text = status.Text; result.Visibility = status.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; });
-        page.Children.Add(result);
 
         var helpTip = new TextBlock
         {
