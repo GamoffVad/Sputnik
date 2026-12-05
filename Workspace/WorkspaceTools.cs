@@ -37,12 +37,64 @@ internal sealed partial class ToolsScreen(IWorkspaceHost host) : ToolScreen(host
     private void ShowPersonalDates()
     {
         var page = ToolPage("Дни рождения и даты");
-        page.Children.Add(Button("Добавить дату", () => EditPersonalDate(null), true));
+        page.Children.Add(Actions(Button("Добавить дату", () => EditPersonalDate(null), true), Button("Загрузить списком", ImportPersonalDates)));
         var dates = new PersonalDates(DataDirectory).Load().OrderBy(item => item.Next(DateTime.Today)).ToArray();
         foreach (var date in dates)
             Entry(page, date.Name, date.Next(DateTime.Today).ToString("dd MMMM", CultureInfo.GetCultureInfo("ru-RU")) + (date.Year is { } year ? $" · с {year} г." : ""),
                 Button("Изменить", () => EditPersonalDate(date)));
         if (dates.Length == 0) page.Children.Add(Text("Добавьте день рождения, годовщину или другую ежегодную дату. Год указывать необязательно.", "Muted"));
+    }
+    // Bulk import: paste lines or open a text/CSV file; the list is previewed before anything is saved.
+    private void ImportPersonalDates()
+    {
+        Host.BeginEditor();
+        var page = PageFields("Загрузить списком", Button("Назад", ShowPersonalDates), 19);
+        page.Children.Add(Text("По одному человеку в строке: имя и дата, например:", "Muted", 12));
+        page.Children.Add(Text("Анна Петрова; 25.12.1990\nИван — 3 марта\nМама, 07.09", "Muted", 12));
+        var input = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MinHeight = 140, MaxHeight = 220, Margin = new Thickness(0, 6, 0, 6),
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top, MaxLength = 200000 };
+        AutomationProperties.SetName(input, "Список дней рождения");
+        page.Children.Add(input);
+        var summary = Status(13);
+        var lead = new CheckBox { Content = "Напомнить также за день до", IsChecked = false, Margin = new Thickness(0, 4, 0, 4) };
+        var add = Button("Добавить", () => { }, true);
+        add.IsEnabled = false;
+        List<PersonalDateList.Entry> parsed = [];
+        void Preview()
+        {
+            var (entries, problems) = PersonalDateList.Parse(input.Text, DateTime.Now.Year);
+            parsed = entries;
+            string text = entries.Count == 0 && problems.Count == 0 ? "" : $"Распознано: {entries.Count}" + (problems.Count > 0 ? $", не распознано: {problems.Count}" : "");
+            if (problems.Count > 0)
+                text += "\n" + string.Join("\n", problems.Take(5).Select(item => $"Строка {item.Line}: {item.Reason} — {item.Text}")) + (problems.Count > 5 ? "\n…" : "");
+            summary.Text = text;
+            add.IsEnabled = entries.Count > 0;
+        }
+        input.TextChanged += (_, _) => Preview();
+        var open = Button("Открыть файл…", () =>
+        {
+            if (Choose("Текстовый список (*.txt;*.csv)|*.txt;*.csv|Все файлы (*.*)|*.*") is not { } file) return;
+            if (new System.IO.FileInfo(file).Length > 1_000_000) throw new InvalidOperationException("Файл слишком большой для списка дат.");
+            input.Text = System.IO.File.ReadAllText(file);
+        });
+        page.Children.Add(Actions(open));
+        page.Children.Add(lead);
+        page.Children.Add(summary);
+        add.Click += (_, _) =>
+        {
+            try
+            {
+                var leads = lead.IsChecked == true ? new[] { 0, 1 } : new[] { 0 };
+                var values = parsed.Select(entry => new PersonalDate(Guid.NewGuid().ToString("N"), entry.Name, "birthday", entry.Month, entry.Day,
+                    entry.Year, 540, leads)).ToArray();
+                int added = new PersonalDates(DataDirectory).AddMany(values);
+                ShowPersonalDates();
+                if (added < values.Length || added == 0)
+                    MessageBox.Show(Host.Owner, added == 0 ? "Все эти люди уже есть в списке." : $"Добавлено: {added}. Остальные уже были в списке.", "Спутник");
+            }
+            catch (Exception error) when (error is InvalidOperationException or System.IO.IOException) { summary.Text = error.Message; }
+        };
+        page.Children.Add(Actions(add));
     }
     internal void EditPersonalDate(PersonalDate? existing)
     {

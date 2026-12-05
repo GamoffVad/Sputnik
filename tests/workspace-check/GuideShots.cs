@@ -27,6 +27,23 @@ partial class Check
             using var file = System.IO.File.Create("Guide/" + id + ".png");
             encoder.Save(file);
         }
+        {
+            // Bulk import of birthdays: the list, previewed before saving.
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public;
+            var screens = typeof(Sputnik.MainWindow).GetField("screens", flags)!.GetValue(window)!;
+            var toolsType = typeof(Sputnik.MainWindow).Assembly.GetType("Sputnik.ToolsScreen")!;
+            var tools = screens.GetType().GetMethod("Get", flags)!.MakeGenericMethod(toolsType).Invoke(screens, null)!;
+            window.Width = 450; window.Height = 450;
+            open("dates");
+            toolsType.GetMethod("ImportPersonalDates", flags)!.Invoke(tools, null);
+            Layout(window);
+            Find<System.Windows.Controls.TextBox>(window).First().Text = "Анна Петрова; 25.12.1990\nИван — 3 марта\nМама, 07.09\nСергей 14.02.1988\nбез даты";
+            Layout(window); Pump();
+            var shot = new RenderTargetBitmap((int)(window.ActualWidth * 1.25), (int)(window.ActualHeight * 1.25), 120, 120, PixelFormats.Pbgra32);
+            shot.Render(window);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(shot));
+            using var f = System.IO.File.Create("Guide/dates-import.png"); enc.Save(f);
+        }
         window.Width = 450; window.Height = 520;
         open("guide"); Layout(window); Pump();
         var scroll = Find<System.Windows.Controls.ScrollViewer>(window).First();

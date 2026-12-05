@@ -40,6 +40,20 @@ internal sealed class PersonalDates(string directory)
         FeatureFiles.Commit(directory, new Dictionary<string, string?> { ["dates.json"] = node.ToJsonString(), ["notifications.json"] = inbox.ToJsonString() });
         DataTransfer.SyncFor(System.IO.Path.Combine(directory, "dates.json"));
     }
+    // Adds many dates in one atomic write; people already present (same name, day and month) are skipped. Returns the number added.
+    internal int AddMany(IEnumerable<PersonalDate> values)
+    {
+        var existing = Load();
+        var known = new HashSet<string>(existing.Select(Key), StringComparer.Ordinal);
+        var added = values.Where(value => known.Add(Key(value))).ToArray();
+        if (added.Length == 0) return 0;
+        var node = JsonSerializer.SerializeToNode(existing.Concat(added).ToArray(), Json)!.AsArray();
+        Validate(node);
+        FeatureFiles.Commit(directory, new Dictionary<string, string?> { ["dates.json"] = node.ToJsonString() });
+        DataTransfer.SyncFor(System.IO.Path.Combine(directory, "dates.json"));
+        return added.Length;
+        static string Key(PersonalDate date) => $"{date.Name.Trim().ToLowerInvariant()}|{date.Month}|{date.Day}";
+    }
     internal void Delete(string id)
     {
         var inbox = new NotificationInbox(directory).Load();

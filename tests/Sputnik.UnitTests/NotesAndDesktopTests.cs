@@ -133,3 +133,36 @@ public sealed class NotesAndDesktopTests : IDisposable
         Assert.Equal(192, bitmap.PixelHeight);
     }
 }
+
+public sealed class PersonalDateListTests
+{
+    [Fact]
+    public void Parse_ReadsCommonBirthdayFormats()
+    {
+        var (entries, problems) = PersonalDateList.Parse(
+            "Анна Петрова; 25.12.1990\nИван — 3 марта\r\nМама, 07.09\n2001-05-17 Олег\n\n# комментарий\nПетр 1 мая 1985 г.\nБез даты\nОшибка 31.02", 2026);
+        Assert.Equal(5, entries.Count);
+        Assert.Contains(entries, e => e is { Name: "Анна Петрова", Day: 25, Month: 12, Year: 1990 });
+        Assert.Contains(entries, e => e is { Name: "Иван", Day: 3, Month: 3, Year: null });
+        Assert.Contains(entries, e => e is { Name: "Мама", Day: 7, Month: 9 });
+        Assert.Contains(entries, e => e is { Name: "Олег", Day: 17, Month: 5, Year: 2001 });
+        Assert.Contains(entries, e => e is { Name: "Петр", Day: 1, Month: 5, Year: 1985 });
+        Assert.Equal(2, problems.Count);
+    }
+
+    [Fact]
+    public void AddMany_SkipsExistingPeople()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "sputnik-dates-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var dates = new PersonalDates(dir);
+            PersonalDate Make(string name, int month, int day) => new(Guid.NewGuid().ToString("N"), name, "birthday", month, day, null, 540, [0]);
+            Assert.Equal(2, dates.AddMany([Make("Анна", 12, 25), Make("Иван", 3, 3), Make("анна", 12, 25)]));
+            Assert.Equal(0, dates.AddMany([Make("Анна", 12, 25)]));
+            Assert.Equal(2, dates.Load().Length);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}
