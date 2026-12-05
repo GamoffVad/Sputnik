@@ -36,8 +36,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         var host = Input("Адрес сервера", server?.Host ?? "", 253);
         var port = Input("Порт", (server?.Port ?? 22).ToString(), 5);
         var user = Input("Логин", server?.User ?? "", 100);
-        var password = new PasswordBox { MaxLength = 200, Password = server?.Password ?? "" };
-        AutomationProperties.SetName(password, "Пароль");
+        var password = new SecretBox("Пароль", server?.Password ?? "", 200);
         var remote = Input("Папка на сервере", server?.Remote ?? "", 500);
         Field(serverBox, "Адрес сервера", host);
         Field(serverBox, "Порт (обычно 22)", port);
@@ -48,27 +47,36 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
 
         var gitBox = new StackPanel();
         gitBox.Children.Add(Text("Заметки хранятся в вашем репозитории на GitHub. 1) Создайте токен: GitHub → Settings → Developer settings → Fine-grained tokens, доступ к репозиториям и право Contents: Read and write (для создания репозитория из приложения нужен классический токен со scope repo). 2) Вставьте токен и нажмите «Загрузить мои репозитории». 3) Выберите репозиторий или создайте новый приватный.", "Muted", 12));
-        var token = new PasswordBox { MaxLength = 300, Password = github?.Token ?? "" };
-        AutomationProperties.SetName(token, "Токен GitHub");
+        var token = new SecretBox("Токен GitHub", github?.Token ?? "", 300);
         Field(gitBox, "Токен доступа GitHub", token);
         var repo = new ComboBox { IsEditable = true, Text = github?.Repo ?? "", MinHeight = 28 };
         AutomationProperties.SetName(repo, "Репозиторий");
         Field(gitBox, "Репозиторий (владелец/название)", repo);
         var repoStatus = Status();
-        gitBox.Children.Add(Actions(
-            AsyncButton("Загрузить мои репозитории", async () =>
+        bool loading = false;
+        async Task LoadRepos()
+        {
+            if (loading || token.Password.Trim().Length == 0) return;
+            loading = true;
+            try
             {
-                try
-                {
-                    repoStatus.Text = "Загрузка…";
-                    string[] names = await Task.Run(() => new GitHubSettings("", "", "", token.Password).ListRepos());
-                    repo.Items.Clear();
-                    foreach (string name in names) repo.Items.Add(name);
-                    if (repo.Text.Length == 0 && names.Length > 0) repo.SelectedIndex = 0;
-                    repoStatus.Text = names.Length == 0 ? "Репозиториев с правом записи не найдено." : "Найдено репозиториев: " + names.Length + ". Выберите нужный из списка.";
-                }
-                catch (Exception error) { repoStatus.Text = error.Message; }
-            }),
+                repoStatus.Text = "Загрузка…";
+                string[] names = await Task.Run(() => new GitHubSettings("", "", "", token.Password).ListRepos());
+                string current = repo.Text;
+                repo.Items.Clear();
+                foreach (string name in names) repo.Items.Add(name);
+                repo.Text = current;
+                repoStatus.Text = names.Length == 0
+                    ? "Репозиториев с правом записи не найдено. Создайте новый или проверьте права токена."
+                    : "Найдено репозиториев: " + names.Length + ". Выберите нужный из списка.";
+            }
+            catch (Exception error) { repoStatus.Text = error.Message; }
+            finally { loading = false; }
+        }
+        token.LostFocusSecret += async (_, _) => { if (repo.Items.Count == 0) await LoadRepos(); };
+        repo.DropDownOpened += async (_, _) => { if (repo.Items.Count == 0) await LoadRepos(); };
+        gitBox.Children.Add(Actions(
+            AsyncButton("Загрузить мои репозитории", LoadRepos),
             AsyncButton("Создать приватный репозиторий", async () =>
             {
                 try

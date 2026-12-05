@@ -121,7 +121,7 @@ internal sealed record GitHubSettings(string Repo, string Branch, string Folder,
             return JsonNode.Parse(response.Content.ReadAsStringAsync().GetAwaiter().GetResult())?["full_name"]?.ToString()
                 ?? throw new InvalidDataException("Неожиданный ответ GitHub.");
         }
-        catch (InvalidOperationException) { throw new InvalidOperationException("Не удалось создать репозиторий. Возможно, такое имя уже занято, либо у токена нет права создавать репозитории."); }
+        catch (InvalidOperationException reason) { throw new InvalidOperationException("Не удалось создать репозиторий: " + reason.Message + " Нужен классический токен со scope repo, либо имя sputnik-data уже занято. Можно создать репозиторий на github.com/new и выбрать его в списке."); }
     }
 
     internal string Test()
