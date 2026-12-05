@@ -49,6 +49,8 @@ enum MacBridge {
             return try await weatherFetch(values)
         case "syncPickFolder", "syncFolderRead", "syncFolderWrite", "syncGitHub", "syncToken", "syncBackup":
             return try await SyncRemote.execute(action, values, store: store)
+        case "settingsTab":
+            if let id = payload as? String, AppDelegate.settingsTabs.contains(id) { AppDelegate.settingsLast = id }
         case "createNote":
             try app.createNote(payload as? String ?? "")
         case "profileSync":

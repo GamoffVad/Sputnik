@@ -1136,7 +1136,7 @@ function renderSection() {
     model:()=>head('Модель и API')+settings(true),
     sharing:sharingPage,
   };
-  main.innerHTML=(pages[desktopSection]??pages.quick)();
+  main.innerHTML=settingsStrip(desktopSection)+(pages[desktopSection]??pages.quick)();
   bindPetList();
   bindAppearance();
   bindModelSettings();
@@ -1171,6 +1171,19 @@ async function openSection(section) {
     main.scrollTop=0;
     if(section==='quick') main.querySelector('.compose input')?.focus();
   } catch(error){feedback(error.message);}
+}
+// Tab strip of the "Настройки" window (macOS); on Windows the host draws it. Same order and icons as Workspace/WorkspaceSettingsTabs.cs.
+const settingsTabs=[['theme','Вид','M5 18 L19 4 M11 4 H19 V12 M5 10 V18 H13'],['pets','Питомцы','M15.5 7 A3.5 3.5 0 1 1 8.5 7 A3.5 3.5 0 1 1 15.5 7 M5 16 Q5 14 7 14 H17 Q19 14 19 16 Q19 21 12 21 Q5 21 5 16 Z'],
+  ['motion','Движения','M6 3 L20 12 6 21 Z'],['model','Модель','M5 5H19V19H5Z M9 9H15V15H9Z M9 2V5 M15 2V5 M9 19V22 M15 19V22 M2 9H5 M2 15H5 M19 9H22 M19 15H22'],
+  ['sharing','Каналы','M10 7 H7 A5 5 0 0 0 7 17 H10 M14 7 H17 A5 5 0 0 1 17 17 H14 M8 12 H16'],['manage','Система','M4 6H20 M4 12H20 M4 18H20 M9 4V8 M15 10V14 M8 16V20'],
+  ['guide','Справка','M4 5 Q4 3 6 3 H20 V18 H6 Q4 18 4 20 Q4 22 6 22 H20 M4 5 V20 M8 8 H16 M8 12 H14']];
+function settingsStrip(section) {
+  if(!isMac||!settingsTabs.some(([key])=>key===section))return '';
+  return '<nav class="settings-tabs" aria-label="Настройки">'+settingsTabs.map(([key,title,path])=>{
+    const selected=key===section;
+    return '<button type="button" class="settings-tab" data-settings-tab="'+key+'" title="'+escape(title)+'" aria-label="'+escape(title)+'"'+(selected?' aria-current="page"':'')+'>'+
+      '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg>'+(selected?'<span>'+escape(title)+'</span>':'')+'</button>';
+  }).join('')+'</nav>';
 }
 function sharingPage() {
   const page=pageOf(shareChannels,'sharing',pageRows(6,4),(channel,index)=>button(channel.name,
@@ -1682,6 +1695,7 @@ document.addEventListener('click',async event=>{
     if(d.taskDelete!==undefined){await storeTasks(deleteTask(tasksList,d.taskDelete));render();return;}
     if('openMeteo' in d){await call('open',{kind:'site',target:'https://open-meteo.com/'});return;}
     if(d.weatherRefresh!==undefined||b.id==='weather-refresh'){await updateWeather(true);return;}
+    if(d.settingsTab){call('settingsTab',d.settingsTab).catch(()=>{});await openSection(d.settingsTab);return;}
     if(d.tool!==undefined){await openTool(d.tool);return;}
     if(d.calMode){calMode=d.calMode;render();return;}
     if('calToday' in d){calDay=new Date();calMode='day';render();return;}

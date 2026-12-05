@@ -299,3 +299,7 @@ select{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 1
 .guide-chapter h2{color:var(--accent);margin:18px 0 6px}
 .guide-chapter p,.guide-chapter li{line-height:1.55;margin:0 0 6px}
 .guide-chapter ul{margin:0 0 6px;padding-left:20px}
+.settings-tabs{display:flex;gap:2px;margin:-4px -4px 14px;border-bottom:1px solid var(--line)}
+.settings-tab{display:inline-flex;align-items:center;gap:6px;border:0;border-bottom:2px solid transparent;border-radius:0;padding:6px 9px;color:var(--soft);font-size:12px;background:transparent}
+.settings-tab[aria-current=page]{color:var(--ink);font-weight:650;border-bottom-color:var(--accent)}
+.settings-tab[aria-current=page] svg{color:var(--accent)}

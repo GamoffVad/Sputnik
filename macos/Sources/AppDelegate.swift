@@ -46,7 +46,7 @@ private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessag
         closeButton = SputnikButton(symbol: "xmark", accessibility: "Закрыть окно", tint: palette.ink) {}
         super.init()
         self.app = app
-        panel.title = AppDelegate.sections.first(where: { $0.id == section })?.label ?? "Спутник"
+        panel.title = AppDelegate.title(for: section)
         panel.contentView = card
         glass.material = .hudWindow
         glass.blendingMode = .behindWindow
@@ -112,7 +112,7 @@ private final class BrowserPanel: NSObject, WKNavigationDelegate, WKScriptMessag
     func showSection(_ section: String) {
         let changed = self.section != section
         self.section = section
-        panel.title = AppDelegate.sections.first(where: { $0.id == section })?.label ?? "Спутник"
+        panel.title = AppDelegate.title(for: section)
         if changed && ready { publish(["section": section]) }
     }
 
@@ -204,8 +204,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Section("theme", "Внешний вид", "paintpalette"),
         Section("model", "Модель и API", "cpu"),
         Section("manage", "Управление", "gearshape"),
-        Section("sharing", "Каналы отправки", "square.and.arrow.up")
+        Section("sharing", "Каналы отправки", "square.and.arrow.up"),
+        Section("settings", "Настройки", "gearshape")
     ]
+    /// Sections gathered under "Настройки": shown with a tab strip in the window, like the Windows app. The menu lists only the entry.
+    static let settingsTabs = ["theme", "pets", "motion", "model", "sharing", "manage", "guide"]
+    /// The tab opened by the "Настройки" entry: the one used last.
+    static var settingsLast = "theme"
+    static let menuSections: [Section] = sections.filter { !settingsTabs.contains($0.id) }
+    static func title(for section: String) -> String {
+        if settingsTabs.contains(section) { return "Настройки" }
+        return sections.first(where: { $0.id == section })?.label ?? "Спутник"
+    }
 
     private let smokeTest: Bool
     private var smokeDirectory: URL?
@@ -541,9 +551,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    func openSection(_ section: String) {
+    func openSection(_ requested: String) {
+        let section = requested == "settings" ? Self.settingsLast : requested
         guard let pet,
               Self.sections.contains(where: { $0.id == section }) || section == "sharing" else { return }
+        if Self.settingsTabs.contains(section) { Self.settingsLast = section }
         if section == "quick", !smokeTest {
             showQuick()
             return
@@ -562,8 +574,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "chat": 465, "favorites": 446, "reminders": 420, "dates": 440, "tools": 440, "guide": 460, "sharing": 400,
         ]
         let screen = pet.window.screen?.visibleFrame ?? NSScreen.main?.visibleFrame
+        let strip: CGFloat = Self.settingsTabs.contains(section) ? 38 : 0
         let size = CGSize(width: min(490, (screen?.width ?? 520)-24),
-                          height: min(heights[section] ?? 390, (screen?.height ?? 510)-24))
+                          height: min((heights[section] ?? 390) + strip, (screen?.height ?? 510)-24))
         guard let browser = toolsPanel(section: section, size: size) else { return }
         if browser.panel.frame.size != size { browser.panel.setContentSize(size) }
         browser.showSection(section)
@@ -762,7 +775,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let palette = pet.palette
         let width: CGFloat = 265
         let rowHeight: CGFloat = 30
-        let height: CGFloat = 86 + rowHeight * CGFloat(Self.sections.count)
+        let height: CGFloat = 86 + rowHeight * CGFloat(Self.menuSections.count)
         let panel = SputnikPanel(size: CGSize(width: width, height: height), acceptsKeyboard: false, level: .popUpMenu)
         let card = paletteCard(palette)
         panel.contentView = card
@@ -777,7 +790,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         close.hoverColor = palette.accent.withAlphaComponent(0.12)
         card.addSubview(close)
 
-        for (i, section) in Self.sections.enumerated() {
+        for (i, section) in Self.menuSections.enumerated() {
             let checked = section.id == "notes" && stickyNotes?.isVisible == true
             let button = SputnikButton(title: "  " + section.label, symbol: checked ? "checkmark" : section.symbol,
                                        accessibility: section.label, tint: palette.ink) { [weak self] in self?.openSection(section.id) }
