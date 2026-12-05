@@ -272,6 +272,10 @@
     <Setter Property="SelectionOpacity" Value=".37"/>
   </Style>
 
+  <Style TargetType="{x:Type RadioButton}" BasedOn="{StaticResource SputnikControl}">
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
   <Style TargetType="{x:Type CheckBox}" BasedOn="{StaticResource SputnikControl}">
     <Setter Property="Cursor" Value="Hand"/>
     <Setter Property="MinHeight" Value="25"/>
