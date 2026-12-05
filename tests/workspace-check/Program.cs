@@ -276,7 +276,7 @@ partial class Check
             Render(window,"favorites-dark");
             Call("OpenSection","model");
             Layout(window);
-            var save=Find<Button>(window).Single(x=>Equals(x.Content,"Сохранить"));
+            var save=Find<Button>(window).Single(x=>AutomationProperties.GetName(x)=="Сохранить");
             save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (!window.IsVisible || System.IO.File.Exists(System.IO.Path.Combine(data,"model.json"))) throw new Exception("Invalid save closed window");
             var url=Find<TextBox>(window).Single(x=>AutomationProperties.GetName(x)=="Базовый URL");

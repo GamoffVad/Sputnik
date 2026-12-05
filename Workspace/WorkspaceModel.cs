@@ -95,15 +95,28 @@ public partial class MainWindow
         };
         Field(fields, "Провайдер", provider);
         Field(fields, "Базовый URL", url);
-        Field(fields, saved?["secret"] is null ? "API-ключ" : "API-ключ (сохранён)", key);
+        // The saved key is encrypted; show it masked (last four characters) so it is clear that one is stored.
+        string? savedHint = saved?["secret"] is null ? null : ModelClient.SavedKeyHint(Settings);
+        var keyHint = new TextBlock { Text = savedHint ?? "", Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false, FontSize = 13 };
+        keyHint.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        WorkspaceUi.SoftenPlaceholder(keyHint);
+        keyHint.Opacity = .85;
+        void UpdateKeyHint() => keyHint.Visibility = savedHint is not null && key.Password.Length == 0 && clear.IsChecked != true
+            && url.Text.Trim() == Value(saved, "url") ? Visibility.Visible : Visibility.Collapsed;
+        key.PasswordChanged += (_, _) => UpdateKeyHint();
+        clear.Checked += (_, _) => UpdateKeyHint();
+        clear.Unchecked += (_, _) => UpdateKeyHint();
+        url.TextChanged += (_, _) => UpdateKeyHint();
+        UpdateKeyHint();
+        var keyField = new Grid();
+        keyField.Children.Add(key);
+        keyField.Children.Add(keyHint);
+        Field(fields, saved?["secret"] is null ? "API-ключ" : "API-ключ (сохранён)", keyField);
         fields.Children.Add(clear);
         Field(fields, "ID модели", model);
-        fields.Children.Add(Actions(AsyncButton("Проверить подключение", async () =>
-        {
-            status.Text = "Проверяю подключение…";
-            try { status.Text = await Send(Draft(), new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "Ответь одним словом: OK." }), true); }
-            catch (Exception error) { status.Text = error.Message; }
-        }), Button("Сохранить", () =>
+        var saveButton = WorkspaceUi.IconButton("Сохранить", "M3 2H11L14 5V14H3Z M5 2V6H10V2 M5 14V9H12V14", true);
+        saveButton.Click += (_, _) =>
         {
             try
             {
@@ -113,7 +126,13 @@ public partial class MainWindow
                 Hide();
             }
             catch (Exception error) { status.Text = error.Message; }
-        }, true)));
+        };
+        fields.Children.Add(Actions(AsyncIconButton("Проверить подключение", "M1 8H4L6 3L9 13L11 8H15", async () =>
+        {
+            status.Text = "Проверяю подключение…";
+            try { status.Text = await Send(Draft(), new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "Ответь одним словом: OK." }), true); }
+            catch (Exception error) { status.Text = error.Message; }
+        }), saveButton));
         fields.Children.Add(status);
     }
 }

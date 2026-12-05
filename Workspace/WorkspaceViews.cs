@@ -112,6 +112,20 @@ public partial class MainWindow
         return button;
     }
 
+    // Icon-only variant of AsyncButton: disabled while the action runs.
+    private Button AsyncIconButton(string label, string geometry, Func<Task> action, bool primary = false)
+    {
+        var button = WorkspaceUi.IconButton(label, geometry, primary);
+        button.Click += async (_, _) =>
+        {
+            button.IsEnabled = false;
+            try { await action(); }
+            catch (Exception error) { ShowError(error); }
+            finally { button.IsEnabled = true; }
+        };
+        return button;
+    }
+
     private static WrapPanel Actions(params UIElement[] actions)
     {
         var row = new WrapPanel { Margin = new Thickness(0, 4, 0, 2) };
