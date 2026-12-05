@@ -18,7 +18,9 @@ static class Check
     const BindingFlags Flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
     static readonly Assembly Assembly = typeof(Sputnik.App).Assembly;
     static Type T(string name) => Assembly.GetType("Sputnik." + name)!;
-    static object? Call(object target, string method, params object?[] args)
+    static object Screen(object window, string type) { var screens = window.GetType().GetField("screens", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(window)!; return screens.GetType().GetMethod("Get", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!.MakeGenericMethod(T(type)).Invoke(screens, null)!; }
+    static object? Call(object target, string method, params object?[] args) => CallRaw(method is "EditFavorite" or "MoveFavorite" && target is not Type ? Screen(target, "FavoritesScreen") : target, method, args);
+    static object? CallRaw(object target, string method, params object?[] args)
     {
         try { return (target as Type ?? target.GetType()).GetMethods(Flags).Single(m => m.Name == method && m.GetParameters().Length == args.Length).Invoke(target is Type ? null : target, args); }
         catch (TargetInvocationException ex) { System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException!).Throw(); throw; }

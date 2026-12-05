@@ -99,7 +99,7 @@ static class Check
         var clip = new JsonObject { ["name"] = "QA", ["frameWidth"] = width, ["frameHeight"] = height, ["columns"] = 2,
             ["frameCount"] = 6, ["fps"] = 24, ["sheets"] = new JsonArray(paths.Select(path => (JsonNode)new JsonObject { ["file"] = Path.GetFileName(path), ["frames"] = 2 }).ToArray()) };
         var metadata = new JsonObject { ["id"] = "qa-memory", ["name"] = "QA memory", ["animations"] = new JsonArray(clip) };
-        var portrait = (BitmapSource)Call(T("MainWindow"), "PetPortrait", metadata, root)!;
+        var portrait = (BitmapSource)Call(T("PetsScreen"), "PetPortrait", metadata, root)!;
         Assert(portrait is not CroppedBitmap && portrait is not BitmapImage && Pixels(portrait).SequenceEqual(Pixels(crop)), "Portrait retains the full atlas or changed alpha");
         var window = (Window)Activator.CreateInstance(T("DesktopPetWindow"), new Action<string>(_ => { }), new Action(() => { }))!;
         try
