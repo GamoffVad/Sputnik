@@ -10,6 +10,7 @@ namespace Sputnik;
 
 internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(host)
 {
+    private const string ReminderDeleteIcon = "M2 4H14 M6 4V2H10V4 M4 5L5 14H11L12 5 M7 7V12 M9 7V12";
     private const string ReminderCheckIcon = "M2 8L6 12L15 3";
     private const string ReminderEditIcon = "M2 14L3 10L11 2L14 5L6 13Z M9 4L12 7";
 
@@ -36,6 +37,13 @@ internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(hos
 
     public override void Show(string id) => ShowReminders();
 
+    private void DeleteReminder(string id)
+    {
+        UpdateWorkspace(state => { var items = Items(state, "reminders"); items.Remove(items.FirstOrDefault(item => Value(item, "id") == id)); });
+        Desktop?.ResetReminder(id);
+        OpenSection("reminders");
+    }
+
     private void ShowReminders()
     {
         var page = PageFields("Напоминания", ReminderAction("Добавить напоминание", "M8 2V14 M2 8H14", () => EditReminder(null), true), 18);
@@ -45,15 +53,16 @@ internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(hos
             long timestamp = ReminderScheduler.Due(reminder);
             string detail = ReminderScheduler.AsLocalTime(timestamp)?.ToString("g") ?? "Укажите дату";
             var edit = ReminderAction("Изменить напоминание", ReminderEditIcon, () => EditReminder(reminder));
+            var remove = ReminderAction("Удалить напоминание", ReminderDeleteIcon, () => DeleteReminder(Value(reminder, "id")));
             if (ReminderScheduler.IsDone(reminder))
-                Entry(page, Value(reminder, "title"), detail + " · Выполнено", edit);
+                Entry(page, Value(reminder, "title"), detail + " · Выполнено", edit, remove);
             else
                 Entry(page, Value(reminder, "title"), detail,
                     edit, ReminderAction("Отметить выполненным", ReminderCheckIcon, () =>
                     {
                         ReminderScheduler.Update(Store, Value(reminder, "id"), "done");
                         OpenSection("reminders");
-                    }));
+                    }), remove);
         }
         if (reminders.Count == 0) page.Children.Add(Text("Добавьте напоминание, чтобы получить его в нужное время.", "Muted"));
     }
@@ -202,12 +211,7 @@ internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         actions.Children.Add(ReminderAction("Назад без сохранения", "M10 2L4 8L10 14", () => OpenSection("reminders")));
         if (isSaved)
         {
-            var delete = ReminderAction("Удалить напоминание", "M2 4H14 M6 4V2H10V4 M4 5L5 14H11L12 5 M7 7V12 M9 7V12", () =>
-            {
-                UpdateWorkspace(state => { var items = Items(state, "reminders"); items.Remove(items.FirstOrDefault(item => Value(item, "id") == id)); });
-                Desktop?.ResetReminder(id);
-                OpenSection("reminders");
-            });
+            var delete = ReminderAction("Удалить напоминание", ReminderDeleteIcon, () => DeleteReminder(id));
             delete.Margin = new Thickness(4, 0, 0, 0);
             actions.Children.Add(delete);
         }
