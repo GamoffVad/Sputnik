@@ -117,9 +117,9 @@
                     <ColumnDefinition Width="14"/>
                   </Grid.ColumnDefinitions>
                   <ContentPresenter x:Name="IconHost" ContentSource="Icon" HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                  <Path x:Name="Tick" Data="M1 5L4.5 8.5 10 1.5" Stroke="{DynamicResource ThemeAccent}" StrokeThickness="1.8"
+                  <Path x:Name="Tick" Grid.Column="3" Data="M1 5L4.5 8.5 10 1.5" Stroke="{DynamicResource ThemeAccent}" StrokeThickness="1.8"
                         StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                        HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"/>
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed"/>
                   <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True" VerticalAlignment="Center"/>
                   <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="22,0,0,0" FontSize="11.5"
                              Foreground="{DynamicResource ThemeMuted}" VerticalAlignment="Center"/>
@@ -149,6 +149,18 @@
       </Setter>
     </Style>
     </Style.Resources>
+  </Style>
+
+  <!-- A menu row that hosts arbitrary content (e.g. a row of icon buttons) without the item chrome. -->
+  <Style x:Key="SputnikMenuRowHost" TargetType="{x:Type MenuItem}">
+    <Setter Property="Focusable" Value="False"/>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type MenuItem}">
+          <ContentPresenter ContentSource="Header"/>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <Style x:Key="SputnikIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
