@@ -80,8 +80,11 @@ class Check
             string folder = System.IO.Path.Combine(library, petId);
             if (!System.IO.Directory.Exists(folder))
             {
-                var preview = (JsonObject)packages.GetMethod("Stage")!.Invoke(null, new object[] {
-                    System.IO.Path.GetFullPath($"PET/{petId}/exports/{petId}.pet"), pending, library })!;
+                string path = System.IO.Path.GetFullPath($"artifacts/fixed-area-check/packages/{petId}.pet");
+                if (!System.IO.File.Exists(path)) path = System.IO.Path.GetFullPath($"PET/{petId}/exports/{petId}.pet");
+                if (!System.IO.File.Exists(path))
+                    throw new System.IO.FileNotFoundException($"Run tests/fixed-area-check/Get-Fixtures.ps1 to download {petId}.pet.");
+                var preview = (JsonObject)packages.GetMethod("Stage")!.Invoke(null, new object[] { path, pending, library })!;
                 packages.GetMethod("Install")!.Invoke(null, new object[] { preview["token"]!.ToString(), pending, library });
             }
             var metadata = System.IO.File.ReadAllText(System.IO.Path.Combine(folder, "pet.json"));
@@ -90,27 +93,25 @@ class Check
         }
         try
         {
-            Call("UpdateFromStore");
-            SelectPet("knight-watchman");
+            var palette = typeof(Sputnik.App).Assembly.GetType("Sputnik.ThemePalette")!;
+            palette.GetMethod("Apply")!.Invoke(null, [null]);
+            palette.GetMethod("ApplyFont")!.Invoke(null, [null]);
+            Call("SetShufflePreference", false);
+            SelectPet("sand-watchman-clean");
             window.Show();
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             var timer = (DispatcherTimer)type.GetField("timer", flags)!.GetValue(window)!;
             timer.Stop();
-            Point Support()
-            {
-                if (type.GetField("supportPosition", flags)!.GetValue(window) is Point target) return target;
-                var anchor = (Point)type.GetField("supportAnchor", flags)!.GetValue(window)!;
-                var origin = (Point?)type.GetField("restingOrigin", flags)!.GetValue(window) ?? new Point(window.Left, window.Top);
-                return new Point(origin.X + window.Width * anchor.X, origin.Y + window.Height * anchor.Y);
-            }
+            Point Support() => (Point?)type.GetField("standingAnchor", flags)!.GetValue(window) ??
+                (Point)type.GetProperty("GroundAnchor", flags)!.GetValue(window)!;
             Point PhysicalSupport()
             {
-                var anchor = (Point)type.GetField("supportAnchor", flags)!.GetValue(window)!;
-                return window.PointToScreen(new Point(window.Width * anchor.X, window.Height * anchor.Y));
+                var ground = (double)type.GetField("groundLevel", flags)!.GetValue(window)!;
+                return window.PointToScreen(new Point(window.Width / 2, window.Height * ground));
             }
             var baseline = Support();
             var physicalBaseline = PhysicalSupport();
-            foreach (string petId in new[] { "cloth-ninja", "klyaksa", "hudi", "kudryashka", "sand-watchman-clean", "quiet-ninja", "knight-watchman" })
+            foreach (string petId in new[] { "cloth-ninja", "klyaksa", "hudi", "kudryashka", "black-haired-doll", "quiet-ninja", "sand-watchman-clean" })
             {
                 SelectPet(petId);
                 var selectedPet = type.GetField("active", flags)!.GetValue(window)!;
@@ -150,7 +151,7 @@ class Check
 
             var active = type.GetField("active", flags)!.GetValue(window)!;
             var id = active.GetType().GetProperty("Id")!.GetValue(active);
-            if (!Equals(id, "knight-watchman")) throw new Exception("Unexpected active pet");
+            if (!Equals(id, "sand-watchman-clean")) throw new Exception("Unexpected active pet");
             var clips = (Array)active.GetType().GetProperty("Animations")!.GetValue(active)!;
             var area = SystemParameters.WorkArea;
             type.GetField("placementArea", flags)!.SetValue(window, area);
@@ -162,7 +163,7 @@ class Check
                 new Point(area.Left + 300, area.Top + 150) })
             {
                 type.GetField("restingOrigin", flags)!.SetValue(window, position);
-                type.GetField("supportPosition", flags)!.SetValue(window, null);
+                type.GetField("standingAnchor", flags)!.SetValue(window, null);
                 Call("PositionAtRest");
                 Call("ApplyPetSize");
                 if ((new Point(window.Left, window.Top) - position).Length > .01)
@@ -190,7 +191,11 @@ class Check
                 int count = (int)animation.GetType().GetProperty("FrameCount")!.GetValue(animation)!;
                 foreach (int frame in new[] { 0, count / 2, count - 1 })
                 {
+                    if (type.GetField("preloaded", flags)!.GetValue(window) is Task next)
+                        next.GetAwaiter().GetResult();
                     Call("ShowFrame", frame);
+                    if ((int)type.GetField("lastFrame", flags)!.GetValue(window)! != frame)
+                        throw new Exception($"Frame did not advance to {clip}/{frame}");
                     var content = (Rect)Call("VisibleContent");
                     var actual = new Rect(window.Left, window.Top, window.Width, window.Height);
                     if (content != new Rect(0, 0, 1, 1) || actual != expected)
@@ -280,13 +285,21 @@ class Check
 
 
             var workspace = new Sputnik.MainWindow();
+            typeof(Sputnik.MainWindow).GetField("data", flags)!.SetValue(workspace, fixtureRoot);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(fixtureRoot, "workspace.json"), "{}");
             var panel = new System.Windows.Controls.StackPanel();
             var title = new System.Windows.Controls.TextBlock { Text = "Движения", FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) };
             title.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "ThemeInk");
             panel.Children.Add(title);
-            typeof(Sputnik.MainWindow).GetMethod("PopulateMotions", flags)!.Invoke(workspace,
-                new object[] { panel, "knight-watchman", new[] { ("Шорох на посту", true), ("Прыжок с балансом", true) } });
-            var buttons = ((System.Windows.Controls.WrapPanel)panel.Children[1]).Children.Cast<System.Windows.Controls.Button>().ToArray();
+            var screens = typeof(Sputnik.MainWindow).GetField("screens", flags)!.GetValue(workspace)!;
+            var motionsType = typeof(Sputnik.App).Assembly.GetType("Sputnik.MotionsScreen")!;
+            var motions = screens.GetType().GetMethod("Get", flags)!.MakeGenericMethod(motionsType).Invoke(screens, null);
+            motionsType.GetMethod("PopulateMotions", flags)!.Invoke(motions,
+                new object[] { panel, "sand-watchman-clean", new[] { ("На посту", true), ("Порыв ветра", true) } });
+            var buttons = panel.Children.OfType<System.Windows.Controls.Border>().Select(border => border.Child)
+                .Concat(panel.Children.OfType<System.Windows.Controls.DockPanel>())
+                .OfType<System.Windows.Controls.DockPanel>().SelectMany(row => row.Children.OfType<System.Windows.Controls.Button>()).ToArray();
+            if (buttons.Length != 3) throw new Exception("Expected a pause button and two motion buttons");
             foreach (var button in buttons)
                 if (button.Content is not System.Windows.Shapes.Path || string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(button)) || button.ToolTip is null)
                     throw new Exception("Motion icon accessibility missing");

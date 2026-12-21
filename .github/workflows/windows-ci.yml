@@ -105,6 +105,7 @@ jobs:
           foreach ($check in @('pet-removal-check','notification-check','memory-check','application-icons-check','favorites-notes-check','note-snapping-check')) {
             Invoke-Check $check @('run','-c','Release','--project',"tests/$check/Check.csproj",'--',"artifacts/qa/$check-ci")
           }
+          & ./tests/fixed-area-check/Get-Fixtures.ps1
           Invoke-Check 'fixed-area-check' @('run','-c','Release','--project','tests/fixed-area-check/Check.csproj')
           Invoke-Check 'neutral-pose-check' @('run','-c','Release','--project','tests/neutral-pose-check/Check.csproj')
           if ($failed.Count -gt 0) { throw "Failed checks: $($failed -join ', ')" }

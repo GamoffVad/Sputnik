@@ -15,7 +15,7 @@
 | `application-icons-check` | Значки EXE/DOCX/ярлыков, избранное, сфера | 1–2 мин | да | `ui-checks`, релиз |
 | `favorites-notes-check` | Значки сайтов, избранное, линейки и шрифты заметок | 2–3 мин | да | `ui-checks`, релиз |
 | `note-snapping-check` | Привязка и стыковка заметок, `WM_MOVING` | до 1 мин | да | `ui-checks`, релиз |
-| `fixed-area-check` | Общая опора и пакеты `PET/<id>/exports` | 1 мин | да | `ui-checks` |
+| `fixed-area-check` | Общая опора, размеры и положение питомцев | 1 мин после загрузки | да | `ui-checks` |
 | `neutral-pose-check` | Пакет v3, пиксельное сравнение опорного кадра, переходы | 1–2 мин | да | `ui-checks` |
 | `playback-controls-check` | Кнопки воспроизведения питомца | до 1 мин | да | только релиз (нужен payload) |
 | `tray-check` | Значок и меню в трее | до 1 мин | да | только локально |
@@ -67,6 +67,7 @@ dotnet run --no-build --project tests/workspace-check/Check.csproj -c Release --
 dotnet run --no-build --project tests/workspace-check/Check.csproj -c Release -- --sphere-preview-only
 dotnet run --no-build --project tests/workspace-check/Check.csproj -c Release -- --glass-icons-only
 dotnet run --no-build --project tests/workspace-check/Check.csproj -c Release -- --clipping-only
+./tests/fixed-area-check/Get-Fixtures.ps1
 dotnet run --project tests/fixed-area-check/Check.csproj -c Release
 dotnet run --project tests/neutral-pose-check/Check.csproj -c Release
 ```
@@ -84,7 +85,7 @@ dotnet run --project tests/legacy-smoke/Check.csproj -c Release -p:PlatformTarge
 
 Этот прогон не заменяет проверку на настоящих Windows 7/10, реальных API-провайдерах и клиентах соцсетей. Файловые диалоги, автозапуск после входа в Windows и аппаратные конфигурации нескольких мониторов требуют отдельной ручной проверки.
 
-Проверка общей опоры в `fixed-area-check` использует Кляксу из приложения и шесть пакетов `PET/<id>/exports/<id>.pet`. Импорт выполняется в отдельную тестовую библиотеку в `artifacts`, пользовательская библиотека и `workspace.json` не изменяются. Проверяется реальное переключение каждого идентификатора без подмены отсутствующего питомца Кляксой.
+Проверка общей опоры в `fixed-area-check` использует Кляксу и шесть пакетов, включая Песчаного Дозорного. При первом запуске `Get-Fixtures.ps1` загружает около 1 ГБ из библиотеки релизов GitHub, сверяет SHA-256 по `PET/catalog.json` и сохраняет файлы в `artifacts/fixed-area-check/packages`. Для автономного запуска можно положить пакеты в `PET/<id>/exports/<id>.pet` и пропустить загрузку. Тест использует отдельную библиотеку и настройки в `artifacts`. Проверяется реальное переключение каждого идентификатора без подмены отсутствующего питомца Кляксой.
 
 `neutral-pose-check` импортирует пакет v3 с 42 записями и проверяет байтовую сохранность исходных PNG, отклонение некорректных путей, областей и архивов сверх лимита. Настоящий WPF-рендер сравнивает все пиксели первых и последних кадров для двух разных исходных разрешений и viewport на чёрном/белом фоне в четырёх размерах отображения. Промежуточные кадры проверяются отдельно, чтобы исключить замену всей анимации статичным изображением.
 
