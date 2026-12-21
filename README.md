@@ -9,17 +9,17 @@
 | Платформа | Версия | Загрузка |
 | --- | --- | --- |
 | macOS 13+, Apple Silicon и Intel | 0.2.7, предварительная | [Скачать DMG](https://github.com/GamoffVad/Sputnik/releases/download/macos-v0.2.7/Sputnik-0.2.7-macOS-Universal.dmg) |
-| Windows 10 / 11, x64 | 1.3.28.51 | [Установщик](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.51/Sputnik-1.3.28.51-Windows-10-11-x64.exe) |
-| Windows 7 SP1, x64 | 1.3.28.51 | [Установщик 64 бит](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.51/Sputnik-1.3.28.51-Windows-7-x64.exe) |
-| Windows 7 SP1, x86 | 1.3.28.51 | [Установщик 32 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.51/Sputnik-1.3.28.51-Windows-7-x86.exe) |
+| Windows 10 с версии 1809 и Windows 11 | 1.3.28.52 | [Основной установщик, 64 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-10-11-x64.exe) |
+| Windows 8, 8.1 и все выпуски Windows 10 | 1.3.28.52 | [64 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-8-10-x64.exe) · [32 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-8-10-x86.exe) |
+| Windows 7 SP1 | 1.3.28.52 | [64 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-7-x64.exe) · [32 бита](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-7-x86.exe) |
 
-[Руководство пользователя (PDF)](docs/Sputnik-User-Guide.pdf) · [Изменения Windows](docs/releases/1.3.28.51.md) · [Изменения macOS](docs/releases/macos-0.2.7.md) · [Архив выпусков](https://github.com/GamoffVad/Sputnik/releases)
+[Руководство пользователя (PDF)](docs/Sputnik-User-Guide.pdf) · [Изменения Windows](docs/releases/1.3.28.52.md) · [Изменения macOS](docs/releases/macos-0.2.7.md) · [Архив выпусков](https://github.com/GamoffVad/Sputnik/releases)
 
 Версии платформ нумеруются отдельно: Windows использует WPF, macOS — AppKit/WebKit. Выпуск macOS подписан ad hoc, без Developer ID и нотарификации Apple. [Установка и сборка macOS](macos/README.md).
 
 ## Установка
 
-1. Скачайте файл `Sputnik-1.3.28.51-Windows-10-11-x64.exe` из [последнего выпуска](https://github.com/GamoffVad/Sputnik/releases/latest).
+1. Выберите установщик для вашей версии и разрядности Windows в [таблице загрузок](#скачать).
 2. Запустите мастер, выберите папку и завершите установку. После скачивания интернет для установки не требуется.
 3. Откройте **Спутник** из меню «Пуск». При первом запуске на рабочем столе появится **Клякса**.
 
@@ -27,7 +27,7 @@
 
 ### Windows 8, 8.1 и 10 без SP1
 
-Для Windows 8.0, 8.1 и Windows 10 с первого выпуска (1507) в исходниках есть отдельный [офлайн-установщик для x86 и x64](installer/README.md#windows-8-81-и-10). Выберите файл с пометкой `win8-win10` своей разрядности. SP1 для этих систем не требуется. В опубликованный выпуск 1.3.28.51 эти установщики не входят.
+Для Windows 8.0, 8.1 и Windows 10 с первого выпуска (1507) доступны [офлайн-установщики для x86 и x64](installer/README.md#windows-8-81-и-10). Выберите файл с пометкой `Windows-8-10` своей разрядности. SP1 для этих систем не требуется.
 
 Совместимость с Windows 8.0 экспериментальная. Для неё требуется [устаревший .NET Framework 4.6.1](https://dotnet.microsoft.com/ru-ru/download/dotnet-framework/net461). На Windows 10 x64 с версии 1809 рекомендуется основной установщик.
 
@@ -35,7 +35,7 @@
 
 Для Windows 7 SP1 предусмотрены отдельные офлайн-установщики на .NET Framework 4.8. [Инструкция по сборке и требования к системе](installer/README.md#windows-7-sp1).
 
-В [релизах](https://github.com/GamoffVad/Sputnik/releases/latest) также доступна переносимая сборка.
+Для Windows 10 с версии 1809 и Windows 11 доступна [переносимая сборка x64](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-10-11-x64-Portable.zip). [Контрольные суммы SHA-256](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/SHA256SUMS.txt) опубликованы для всех файлов выпуска.
 
 <details>
 <summary><strong>Если приложение не запускается</strong></summary>
@@ -49,7 +49,7 @@
 
 ## Управление питомцем
 
-Окна открываются рядом с выбранным пунктом меню. Размер можно менять у заметок — за маркер в правом нижнем углу; остальные окна имеют заданный размер. Чат и список сайтов оформлены компактно, действия представлены значками с подсказками. В **Внешний вид → Цвет новых заметок** можно выбрать **Автоцвет**: новые заметки чередуют пять цветов. [Актуальные изменения Windows](docs/releases/1.3.28.51.md).
+Окна открываются рядом с выбранным пунктом меню. Чтобы изменить размер окна, потяните за маркер в правом нижнем углу. Спутник запоминает размер для каждого раздела. В разделе **Внешний вид → Цвет новых заметок** настройка **Автоцвет** позволяет чередовать пять цветов. [Актуальные изменения Windows](docs/releases/1.3.28.52.md).
 
 | Действие | Что открывается |
 | --- | --- |
@@ -73,7 +73,7 @@
 
 ## Сборка и материалы
 
-Исходники опубликованного выпуска Windows 1.3.28.51 доступны в [Windows-source.zip](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.51/Sputnik-1.3.28.51-Windows-source.zip). В [версии 1.3.28.52](docs/releases/1.3.28.52.md) изменена отрисовка крупных питомцев. Для сборки нужен .NET SDK 10. В корне репозитория выполните:
+Исходники Windows 1.3.28.52 доступны в [Windows-source.zip](https://github.com/GamoffVad/Sputnik/releases/download/v1.3.28.52/Sputnik-1.3.28.52-Windows-source.zip). Для сборки нужен .NET SDK 10. В корне репозитория выполните:
 
 ```powershell
 dotnet build -c Release
