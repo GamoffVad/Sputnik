@@ -10,6 +10,7 @@ namespace Sputnik;
 internal static class PetPackages
 {
     internal const double MaximumDisplayScale = 3.6;
+    internal const int MaximumImagePixels = 32_000_000;
     private const long Limit = 512L * 1024 * 1024;
     // Full-resolution collections can exceed 512 MiB while each atlas stays
     // small. Keep the per-file and decoded-image bounds independent.
@@ -168,9 +169,14 @@ internal static class PetPackages
             CopyBounded(source, destination, Limit);
         using var png = File.OpenRead(target);
         var frame = new PngBitmapDecoder(png, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None).Frames[0];
-        if (frame.PixelWidth > 8192 || frame.PixelHeight > 8192 || (long)frame.PixelWidth * frame.PixelHeight > 32_000_000)
-            throw new InvalidDataException("Размер PNG слишком велик.");
+        ValidateImageSize(frame.PixelWidth, frame.PixelHeight);
         return (frame.PixelWidth, frame.PixelHeight);
+    }
+
+    internal static void ValidateImageSize(int width, int height)
+    {
+        if (width is < 1 or > 8192 || height is < 1 or > 8192 || (long)width * height > MaximumImagePixels)
+            throw new InvalidDataException("Недопустимый размер PNG.");
     }
 
     private static JsonObject ReadViewport(JsonNode region, int width, int height)

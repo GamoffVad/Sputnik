@@ -14,7 +14,6 @@ class Check
     [STAThread]
     static void Main()
     {
-        AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", Path.GetFullPath("bin/Release/net10.0-windows/"));
         string data = Path.GetFullPath("artifacts/neutral-pose-check/" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(data);
         var assembly = typeof(Sputnik.App).Assembly;
@@ -48,8 +47,9 @@ class Check
             string path = Path.Combine(data, Guid.NewGuid() + ".pet");
             using var zip = ZipFile.Open(path, ZipArchiveMode.Create);
             using (var writer = new StreamWriter(zip.CreateEntry("manifest.json").Open())) writer.Write(metadata.ToJsonString());
-            foreach (var pair in assets) using (var stream = zip.CreateEntry(pair.Key).Open()) stream.Write(pair.Value);
-            for (int i = 0; i < extras; i++) using (var stream = zip.CreateEntry($"extra-{i}.png").Open()) stream.Write(assets["small.png"]);
+            foreach (var pair in assets) using (var stream = zip.CreateEntry(pair.Key).Open()) stream.Write(pair.Value, 0, pair.Value.Length);
+            var extra = assets["small.png"];
+            for (int i = 0; i < extras; i++) using (var stream = zip.CreateEntry($"extra-{i}.png").Open()) stream.Write(extra, 0, extra.Length);
             return path;
         }
         string pending = Path.Combine(data, "pending"), library = Path.Combine(data, "pets");
@@ -79,17 +79,25 @@ class Check
 
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sputnik;component/Components/Controls.xaml") });
-        var transition = assembly.GetType("Sputnik.PetFrames")!.GetMethod("Transition")!;
+        var renderer = Activator.CreateInstance(assembly.GetType("Sputnik.PetFrameRenderer")!)!;
+        var transition = renderer.GetType().GetMethod("Transition", BindingFlags.NonPublic | BindingFlags.Instance)!;
         foreach (byte opacity in new byte[] { 128, 255 })
         {
             var red = BitmapFrame.Create(new MemoryStream(Png(32, 32, Colors.Red)), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
             var blue = BitmapFrame.Create(new MemoryStream(Png(32, 32, Color.FromArgb(opacity, 0, 0, 255))), BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            var mixed = (BitmapSource)transition.Invoke(null, new object[] { red, blue, 1, 7, 2, new Size(32, 32), BitmapScalingMode.NearestNeighbor })!;
+            var mixed = (BitmapSource)transition.Invoke(renderer, new object[] { red, blue, 1, 7, 2, new Size(32, 32), BitmapScalingMode.NearestNeighbor })!;
             byte[] pixels = new byte[32 * 32 * 4]; mixed.CopyPixels(pixels, 32 * 4, 0);
             int centre = (16 * 32 + 16) * 4;
             Assert(Math.Abs(pixels[centre + 3] - (opacity + 255 + 1) / 2) <= 1, "Crossfade changed overlap opacity");
             Assert(Math.Abs(pixels[centre] - (opacity + 1) / 2) <= 1 && Math.Abs(pixels[centre + 2] - 128) <= 1, "Crossfade mixed straight RGB instead of premultiplied colour");
             Assert(pixels[3] == 0, "Crossfade made the background opaque");
+            BitmapSource Mix(int index, int size) => (BitmapSource)transition.Invoke(renderer,
+                new object[] { red, blue, index, 7, 2, new Size(size, size), BitmapScalingMode.NearestNeighbor })!;
+            Assert(ReferenceEquals(mixed, Mix(5, 32)), "Transition allocated another blend surface of the same size");
+            Assert(ReferenceEquals(Mix(0, 32), Mix(3, 32)), "Neutral and action did not share the raster surface");
+            var resized = Mix(1, 48);
+            Assert(resized.PixelWidth == 48 && resized.PixelHeight == 48 && !ReferenceEquals(resized, mixed),
+                "The old transition surface was reused after a size change");
         }
         Console.WriteLine("PASS: transition blends premultiplied colour/alpha correctly, retains opaque overlap and transparent background.");
         var type = assembly.GetType("Sputnik.DesktopPetWindow")!;
@@ -130,6 +138,23 @@ class Check
                 }
             }
             Console.WriteLine("PASS: all endpoint pixels match across different native frame sizes/viewports, four display sizes and black/white backgrounds; action frames remain animated.");
+            // Throw from the next update of the actual transition surface.
+            // This exercises the low-memory fallback without stressing the host.
+            var diagnostics = new List<string>();
+            type.GetProperty("PlaybackDiagnostic", flags)!.SetValue(window,
+                new Action<string,string>((stage, _) => diagnostics.Add(stage)));
+            Call("SetPlayback", "clip", 0);
+            var live = type.GetField("renderer", flags)!.GetValue(window)!;
+            var surface = (RenderTargetBitmap)live.GetType().GetField("raster", flags)!.GetValue(live)!;
+            surface.Changed += (_, _) => throw new OutOfMemoryException("test");
+            Call("ShowFrame", 1);
+            Assert(diagnostics.SequenceEqual(new[]{"pet-memory"}) && sprite.Source is not null &&
+                (bool)type.GetField("lowMemory", flags)!.GetValue(window)!, "Failed transition did not fall back to the native frame");
+            var action = Render(230, Colors.Black);
+            Call("ShowFrame", 2);
+            Assert(!action.SequenceEqual(Render(230, Colors.Black)) && diagnostics.Count == 1,
+                "Playback stopped or retried the failed blend on the next tick");
+            Console.WriteLine("PASS: simulated transition allocation failure kept the action frame and continued playback.");
         }
         finally { window.Close(); app.Shutdown(); }
     }

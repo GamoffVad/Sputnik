@@ -55,7 +55,7 @@ internal sealed partial class DesktopPetWindow
         upcoming.Clear();
         if (pinned is not null && !MotionEnabled(pinned)) pinned = null;
         if (!HasEnabledMotion) elapsed.Stop();
-        else if (current is null || !MotionEnabled(current)) PlayNext();
+        else if (current is null || sheet is null || !MotionEnabled(current)) PlayNext();
         else if (!paused) elapsed.Start();
     }
 
@@ -72,8 +72,10 @@ internal sealed partial class DesktopPetWindow
         upcoming.Clear();
         unavailable.Clear();
         visibleBounds.Clear();
+        renderer.Release();
         current = null;
         sheet = null;
+        spareSheet = null;
         displayedFrame = null;
         neutralFrame = null;
         entryFrame = null;
@@ -83,11 +85,12 @@ internal sealed partial class DesktopPetWindow
         preloadedFile = null;
         pinned = null;
         idle.ScaleY = 1;
-        if (!PlayNext() && !(!HasEnabledMotion && PlayNext(showStill: true)) && selected.Id != "hudi" && selected != builtins[0])
+        if (!PlayNext(showStill: !HasEnabledMotion) && !(lowMemory && paused) && selected != builtins[0])
         {
             UsePet(builtins[0], Assets);
             return;
         }
+        if (sheet is null) return;
         if ((neutralFrame ?? displayedFrame) is { } frame)
         {
             double scale = Math.Min(1, 224d / Math.Max(frame.PixelWidth, frame.PixelHeight));
@@ -119,13 +122,12 @@ internal sealed partial class DesktopPetWindow
             else if (clip is not null)
             {
                 string file = clip.Locate(0).File;
-                var bitmap = sheetFile == file && sheet is not null ? sheet : ReadSheet(Path.Combine(root, file));
-                BitmapSource first = clip.FrameWidth > 0 && clip.FrameHeight > 0
-                    ? new CroppedBitmap(bitmap, new Int32Rect(0, 0, clip.FrameWidth, clip.FrameHeight)) : bitmap;
+                var atlas = sheetFile == file && sheet is not null ? sheet : PetAtlas.Read(Path.Combine(root, file));
+                var first = ReadCell(atlas, clip, 0);
                 result = ReferenceGroundLevel(first, clip.Viewport);
             }
         }
-        catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException or InvalidOperationException)
+        catch (Exception error) when (FrameError(error))
         { App.WriteDiagnostic("pet-ground", selected.Id + ": " + error.Message); }
         groundLevels[key] = result;
         return result;
@@ -195,42 +197,50 @@ internal sealed partial class DesktopPetWindow
                 var outgoingViewport = displayedViewport;
                 current = next;
                 bool changedPose = previousPose?.File != CurrentNeutral?.File || previousPose?.Viewport != CurrentNeutral?.Viewport;
-                // A CroppedBitmap keeps its entire atlas alive. A transition
-                // only needs this one frame, with the original viewport.
-                entryFrame = changedPose && outgoing is not null
+                // Snapshot the outgoing pose before reusing the display buffer.
+                entryFrame = !lowMemory && changedPose && outgoing is not null
                     ? PetFrames.Present(DetachBitmap(outgoing), outgoingViewport) : null;
                 if (changedPose) neutralFrame = null;
                 lastFrame = -1;
                 elapsed.Restart();
                 animationOffset = 0;
                 if (paused || showStill) elapsed.Stop();
-                ShowFrame(0);
+                DrawFrame(0);
                 if (showStill) upcoming.Clear();
                 else PreloadSheet(first.Next ?? upcoming.FirstOrDefault()?.Locate(0).File);
                 return true;
             }
-            catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException or FormatException or InvalidOperationException)
+            catch (OutOfMemoryException)
             {
-                unavailable.Add(next);
+                ReduceMemory(pause: true);
+                return false;
             }
+            catch (Exception error) when (FrameError(error)) { RejectMotion(next, 0, error); }
         }
+        elapsed.Stop();
         return false;
     }
 
-    private BitmapSource GetSheet(string file)
+    private PetAtlas GetSheet(string file)
     {
         if (sheetFile == file && sheet is not null) return sheet;
-        var bitmap = preloadedFile == file && preloaded?.Status == TaskStatus.RanToCompletion
-            ? preloaded.Result : null;
-        bitmap ??= ReadSheet(Path.Combine(root, file));
-        if (preloadedFile == file)
-        {
-            preloaded = null;
-            preloadedFile = null;
-        }
-        // Both bundled and imported atlases can be large. Reuse the current
-        // sheet for pinned loops, but retain no historical decoded atlases.
-        return bitmap;
+        // The worker never waits on the dispatcher. At a clip boundary reuse
+        // its result instead of decoding a second copy of the same large PNG.
+        bool matches = preloadedFile == file;
+        var pending = preloaded;
+        preloaded = null;
+        preloadedFile = null;
+        PetAtlas? ready = null;
+        try { ready = pending?.GetAwaiter().GetResult(); }
+        catch (OutOfMemoryException) { ReduceMemory(pause: false); }
+        var previous = sheet?.Pixels;
+        // The visible frame has its own pixels. In low-memory mode decode
+        // directly into the current buffer, with no background reader.
+        if (lowMemory) { sheet = null; sheetFile = null; }
+        var next = matches && ready is not null ? ready :
+            PetAtlas.Read(Path.Combine(root, file), lowMemory ? previous : ready?.Pixels ?? spareSheet);
+        spareSheet = lowMemory ? null : previous;
+        return next;
     }
 
     internal static BitmapSource DetachBitmap(BitmapSource source)
@@ -258,7 +268,7 @@ internal sealed partial class DesktopPetWindow
 
     private void PreloadSheet(string? file)
     {
-        if (file is null || file == sheetFile)
+        if (lowMemory || file is null || file == sheetFile)
         {
             preloaded = null;
             preloadedFile = null;
@@ -267,10 +277,12 @@ internal sealed partial class DesktopPetWindow
         if (preloadedFile == file) return;
         string path = Path.Combine(root, file);
         preloadedFile = file;
-        preloaded = Task.Run<BitmapSource?>(() =>
+        var reuse = spareSheet;
+        spareSheet = null;
+        preloaded = Task.Run<PetAtlas?>(() =>
         {
-            try { return ReadSheet(path); }
-            catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException or FormatException or InvalidOperationException)
+            try { return PetAtlas.Read(path, reuse); }
+            catch (Exception error) when (FrameError(error))
             { return null; }
         });
     }
@@ -283,8 +295,7 @@ internal sealed partial class DesktopPetWindow
         {
             if (active?.Animations.Length == 1)
                 idle.ScaleY = 1 + .012 * Math.Pow(Math.Sin(AnimationSeconds * Math.PI / 4.4), 2);
-            else if (AnimationSeconds >= 1d / current.Fps && !PlayNext())
-                UsePet(builtins[0], Assets);
+            else if (AnimationSeconds >= 1d / current.Fps) AdvanceMotion();
             return;
         }
 
@@ -298,17 +309,70 @@ internal sealed partial class DesktopPetWindow
                 ShowFrame(Math.Max(0, lastFrame + 1));
                 return;
             }
-            if (!PlayNext() && active?.Id != "hudi")
-                UsePet(builtins[0], Assets);
+            AdvanceMotion();
             return;
         }
         // Show every source frame in sequence, including after delayed loads.
         ShowFrame(Math.Min(frame, Math.Max(0, lastFrame + 1)));
     }
 
+    private void AdvanceMotion()
+    {
+        if (!PlayNext() && !paused && active != builtins[0]) UsePet(builtins[0], Assets);
+    }
+
+    private static bool FrameError(Exception error) => error is IOException or InvalidDataException
+        or NotSupportedException or ArgumentException or FormatException or InvalidOperationException
+        or UnauthorizedAccessException or System.Runtime.InteropServices.COMException;
+
+    private void RejectMotion(AnimationClip clip, int index, Exception error)
+    {
+        if (!unavailable.Add(clip)) return;
+        if (pinned == clip) pinned = null;
+        PlaybackDiagnostic("pet-frame",
+            $"pet={active?.Id} clip={clip.Name} frame={index} sheet={sheetFile} error={error.GetType().Name}: {error.Message}");
+    }
+
+    private void ReduceMemory(bool pause)
+    {
+        int frame = lastFrame;
+        lowMemory = true;
+        spareSheet = null;
+        preloaded = null;
+        preloadedFile = null;
+        entryFrame = null;
+        renderer.Release();
+        if (pause)
+        {
+            elapsed.Stop();
+            paused = true;
+            sheet = null;
+            neutralFrame = null;
+            sheetFile = null;
+            lastFrame = -1;
+        }
+        // Only handle allocation failure inside the player, never swallow a
+        // process-wide exception. Even writing a log can run out of memory.
+        try { PlaybackDiagnostic("pet-memory", $"pet={active?.Id} frame={frame} paused={pause}"); }
+        catch (OutOfMemoryException) { }
+    }
+
     private void ShowFrame(int index)
     {
+        if (current is null) return;
+        try { DrawFrame(index); }
+        catch (OutOfMemoryException) { ReduceMemory(pause: true); }
+        catch (Exception error) when (FrameError(error))
+        {
+            RejectMotion(current, index, error);
+            AdvanceMotion();
+        }
+    }
+
+    private void DrawFrame(int index)
+    {
         if (index == lastFrame || current is null || sheet is null) return;
+        if ((uint)index >= (uint)current.FrameCount) throw new InvalidDataException("Неверный номер кадра.");
 
         if (CurrentNeutral is { } neutral && (index == 0 || index == current.FrameCount - 1))
         {
@@ -320,50 +384,47 @@ internal sealed partial class DesktopPetWindow
         }
 
         var part = current.Locate(index);
-        if (sheetFile != part.File)
+        bool changedSheet = sheetFile != part.File;
+        if (changedSheet)
         {
             if (preloadedFile == part.File && preloaded?.IsCompleted == false) return;
-            try
-            {
-                sheet = GetSheet(part.File);
-                sheetFile = part.File;
-            }
-            catch (Exception error) when (error is IOException or NotSupportedException or ArgumentException or FormatException or InvalidOperationException)
-            {
-                unavailable.Add(current);
-                if (!PlayNext() && active?.Id != "hudi") UsePet(builtins[0], Assets);
-                return;
-            }
-            PreloadSheet(part.Next ?? upcoming.FirstOrDefault()?.Locate(0).File);
+            sheet = GetSheet(part.File);
+            sheetFile = part.File;
         }
-        if (current.FrameWidth <= 0 || current.FrameHeight <= 0)
-            displayedFrame = sheet;
-        else
-        {
-            int x = part.Index % current.Columns * current.FrameWidth;
-            int y = part.Index / current.Columns * current.FrameHeight;
-            var frame = new CroppedBitmap(sheet, new Int32Rect(x, y, current.FrameWidth, current.FrameHeight));
-            frame.Freeze();
-            displayedFrame = frame;
-        }
+        displayedFrame = ReadCell(sheet, current, part.Index);
         displayedViewport = current.Viewport;
         PresentFrame(index);
+        if (changedSheet) PreloadSheet(part.Next ?? upcoming.FirstOrDefault()?.Locate(0).File);
     }
+
+    private BitmapSource ReadCell(PetAtlas atlas, AnimationClip clip, int index) =>
+        clip.FrameWidth <= 0 || clip.FrameHeight <= 0
+            ? renderer.ReadFrame(atlas, 0, 1, atlas.Width, atlas.Height)
+            : renderer.ReadFrame(atlas, index, clip.Columns, clip.FrameWidth, clip.FrameHeight);
 
     private void PresentFrame(int index)
     {
         if (displayedFrame is null || current is null) return;
         ImageSource presentation = PetFrames.Present(displayedFrame, displayedViewport);
-        if (CurrentNeutral is { BlendFrames: > 0 } pose && neutralFrame is not null)
+        if (!lowMemory && CurrentNeutral is { BlendFrames: > 0 } pose && neutralFrame is not null)
         {
-            var dpi = VisualTreeHelper.GetDpi(sprite);
+            var dpi = Compatibility.GetDpi(sprite);
             var pixels = new Size(Math.Max(1, sprite.ActualWidth > 0 ? sprite.ActualWidth : Width) * dpi.DpiScaleX,
                 Math.Max(1, sprite.ActualHeight > 0 ? sprite.ActualHeight : Height) * dpi.DpiScaleY);
             int entrySpan = Math.Min(pose.BlendFrames, (current.FrameCount - 1) / 2);
             ImageSource reference = entryFrame is not null && index < entrySpan
                 ? entryFrame : PetFrames.Present(neutralFrame, pose.Viewport);
-            presentation = PetFrames.Transition(presentation, reference,
-                index, current.FrameCount, pose.BlendFrames, pixels, RenderOptions.GetBitmapScalingMode(sprite));
+            try
+            {
+                presentation = renderer.Transition(presentation, reference,
+                    index, current.FrameCount, pose.BlendFrames, pixels, RenderOptions.GetBitmapScalingMode(sprite));
+            }
+            catch (OutOfMemoryException)
+            {
+                // The native frame is already available. Keep showing it
+                // without the optional crossfade and speculative next sheet.
+                ReduceMemory(pause: false);
+            }
             if (presentation is BitmapSource combined && !ReferenceEquals(combined, displayedFrame))
             {
                 displayedFrame = combined;

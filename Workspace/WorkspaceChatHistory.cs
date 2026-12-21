@@ -79,7 +79,7 @@ internal sealed partial class ChatScreen
                     var question = Text("Удалить этот чат?", size: 13); question.FontWeight = FontWeights.SemiBold; confirmation.Children.Add(question);
                     var warning = Text("Сообщения будут удалены. Отменить удаление нельзя.", "Muted", 12);
                     warning.Margin = new Thickness(0, 5, 0, 8); confirmation.Children.Add(warning);
-                    var error = Status(11); AutomationProperties.SetLiveSetting(error, AutomationLiveSetting.Assertive);
+                    var error = Status(11); Compatibility.SetLiveRegion(error, assertive: true);
                     var confirm = Button("Удалить", () =>
                     {
                         try { chats.Delete(id); chatDrafts.Remove(id); confirming = null; Draw(); }

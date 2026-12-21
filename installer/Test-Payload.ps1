@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$PublishDir,
     [Parameter(Mandatory)][string]$Version,
-    [Parameter(Mandatory)][ValidateSet('modern-x64', 'legacy-x64', 'legacy-x86')][string]$Target
+    [Parameter(Mandatory)][ValidateSet('modern-x64', 'legacy-x64', 'legacy-x86', 'net461-x64', 'net461-x86', 'net462-x64', 'net462-x86')][string]$Target
 )
 $ErrorActionPreference = 'Stop'
 $payload = (Resolve-Path -LiteralPath $PublishDir).Path
@@ -16,7 +16,7 @@ $binary = [IO.File]::ReadAllBytes($exe)
 $pe = [BitConverter]::ToInt32($binary, 0x3c)
 if ([BitConverter]::ToUInt32($binary, $pe) -ne 0x4550) { throw 'Invalid PE executable' }
 $machine = [BitConverter]::ToUInt16($binary, $pe + 4)
-$expected = if ($Target -eq 'legacy-x86') { 0x14c } else { 0x8664 }
+$expected = if ($Target.EndsWith('-x86')) { 0x14c } else { 0x8664 }
 if ($machine -ne $expected) { throw "Wrong executable architecture: $machine, expected $expected" }
 $assembly = if ($Target -eq 'modern-x64') { Require-File 'Sputnik.dll' } else { $exe }
 $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($assembly)
@@ -32,7 +32,14 @@ if ($Target -eq 'modern-x64') {
     }
 } else {
     $config = [xml](Get-Content -Raw -LiteralPath (Require-File 'Sputnik.exe.config'))
-    if ($config.configuration.startup.supportedRuntime.sku -ne '.NETFramework,Version=v4.8') { throw 'Wrong legacy framework target' }
+    $runtime = switch ($Target.Split('-')[0]) {
+        'net461' { '4.6.1' }
+        'net462' { '4.6.2' }
+        'legacy' { '4.8' }
+    }
+    if ($config.configuration.startup.supportedRuntime.sku -ne ".NETFramework,Version=v$runtime") { throw "Expected .NET Framework $runtime" }
+    if ($runtime -ne '4.8') { $null = Require-File 'System.ValueTuple.dll' }
+    if ($runtime -eq '4.6.1') { $null = Require-File 'netstandard.dll' }
     foreach ($name in @('System.Text.Json.dll', 'System.Net.Http.Json.dll', 'System.Memory.dll', 'Microsoft.Bcl.AsyncInterfaces.dll')) { $null = Require-File $name }
     if (Test-Path -LiteralPath (Join-Path $payload 'coreclr.dll')) { throw 'Legacy payload contains modern runtime files' }
 }

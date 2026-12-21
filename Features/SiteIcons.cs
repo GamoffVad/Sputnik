@@ -20,9 +20,11 @@ internal sealed class SiteIcons(string folder)
         var client = new HttpClient(new HttpClientHandler
         {
             UseCookies = false, MaxAutomaticRedirections = 4,
-#if NET48
+#if NETFRAMEWORK
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+#if NET48
             SslProtocols = System.Security.Authentication.SslProtocols.Tls12,
+#endif
 #else
             AutomaticDecompression = DecompressionMethods.All,
 #endif
@@ -231,7 +233,7 @@ internal sealed class SiteIcons(string folder)
     private static string CacheName(Uri page)
     {
         var address = Encoding.UTF8.GetBytes(page.GetLeftPart(UriPartial.Path) + page.Query);
-#if NET48
+#if NETFRAMEWORK
         using var sha256 = SHA256.Create();
         var hash = BitConverter.ToString(sha256.ComputeHash(address)).Replace("-", "");
 #else
@@ -248,7 +250,7 @@ internal sealed class SiteIcons(string folder)
 
     private static async Task<byte[]> ReadBytes(HttpContent content, int limit, CancellationToken token)
     {
-#if NET48
+#if NETFRAMEWORK
         using var stream = await content.ReadAsStreamAsync();
 #else
         await using var stream = await content.ReadAsStreamAsync(token);

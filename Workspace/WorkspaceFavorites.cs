@@ -370,7 +370,7 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         target.TextChanged += (_, _) => UpdatePreview();
         UpdateKind();
         var status = Status(11);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Assertive);
+        Compatibility.SetLiveRegion(status, assertive: true);
         footer.Children.Add(status);
         title.TextChanged += (_, _) => status.Text = "";
         target.TextChanged += (_, _) => status.Text = "";

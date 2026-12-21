@@ -15,6 +15,7 @@ on:
       - 'Features/**'
       - 'Workspace/**'
       - 'Components/**'
+      - 'installer/**'
       - 'tests/**'
       - 'macos/tests/**'
       - 'wwwroot/**'
@@ -32,6 +33,7 @@ on:
       - 'Features/**'
       - 'Workspace/**'
       - 'Components/**'
+      - 'installer/**'
       - 'tests/**'
       - 'macos/tests/**'
       - 'wwwroot/**'
@@ -60,6 +62,20 @@ jobs:
         run: dotnet build Sputnik.csproj -c Release -p:Win7=true -p:PlatformTarget=x64 -p:BaseIntermediateOutputPath=artifacts/win7/obj-x64/ --nologo
       - name: Build Windows 7 SP1 x86 (net48)
         run: dotnet build Sputnik.csproj -c Release -p:Win7=true -p:PlatformTarget=x86 -p:BaseIntermediateOutputPath=artifacts/win7/obj-x86/ --nologo
+      - name: Build and smoke-test Windows 8, 8.1 and 10 (net461 and net462)
+        shell: pwsh
+        run: |
+          foreach ($platform in '8','8.1-10') {
+            foreach ($arch in 'x64','x86') {
+              $options = @("-p:WindowsCompatibility=$platform", "-p:PlatformTarget=$arch")
+              dotnet build Sputnik.csproj -c Release @options "-p:BaseIntermediateOutputPath=artifacts/compat/obj-$platform-$arch/" --nologo
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              foreach ($check in 'legacy-smoke','memory-check','neutral-pose-check') {
+                dotnet run --project "tests/$check/Check.csproj" -c Release @options -- "artifacts/qa/$check-$platform-$arch"
+                if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              }
+            }
+          }
 
   # Headless-capable WPF checks. They reference the Release build in bin/Release/net10.0-windows
   # (their default SputnikDirectory), so no installer payload is needed. Every check runs even if an

@@ -135,7 +135,7 @@ internal sealed class QuickChatWindow : Window
     {
         var dots = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(dots, "Ожидание ответа");
-        AutomationProperties.SetLiveSetting(dots, AutomationLiveSetting.Polite);
+        Compatibility.SetLiveRegion(dots);
         for (int index = 0; index < 3; index++)
         {
             var scale = new ScaleTransform(.65, .65);

@@ -24,7 +24,7 @@ class Check
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source=new Uri("pack://application:,,,/Sputnik;component/Components/Controls.xaml") });
         var data=Path.GetFullPath("artifacts/legacy-smoke/data-"+Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(data); File.WriteAllText(Path.Combine(data,"workspace.json"),"{}");
-        var window=new Sputnik.MainWindow { Left=100,Top=100 };
+        var window=new Sputnik.MainWindow { Left=-20000,Top=-20000, ShowActivated=false, ShowInTaskbar=false };
         var flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
         typeof(Sputnik.MainWindow).GetField("data",flags).SetValue(window,data);
         try
@@ -34,12 +34,14 @@ class Check
             window.UpdateLayout(); window.Dispatcher.Invoke(()=>{},DispatcherPriority.ApplicationIdle);
             var mode=Find<ComboBox>(window).Single(c=>AutomationProperties.GetName(c)=="Цвет новых заметок");
             mode.SelectedIndex=1;
-            if(window.ResizeMode != ResizeMode.NoResize || Find<Thumb>(window).Any(t=>AutomationProperties.GetName(t).StartsWith("Размер окна:"))) throw new Exception("Unexpected resize controls");
+            if(window.ResizeMode != ResizeMode.NoResize || !Find<Thumb>(window).Any(t=>AutomationProperties.GetName(t)=="Изменить размер окна")) throw new Exception("Unexpected resize controls");
             if(((HwndSource)PresentationSource.FromVisual(window)).CompositionTarget.RenderMode!=RenderMode.SoftwareOnly) throw new Exception("Wrong rendering mode");
             var save=Find<Button>(window).SingleOrDefault(b=>AutomationProperties.GetName(b)=="Сохранить");
             if(save!=null) save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if((save!=null && window.IsVisible) || !File.ReadAllText(Path.Combine(data,"workspace.json")).Contains("\"noteColorMode\":\"auto\"")) throw new Exception("Legacy settings save failed");
-            Console.WriteLine("PASS: .NET Framework 4.8 WPF initialization, fixed panel, auto-color selector and persistence on current Windows; process64="+Environment.Is64BitProcess);
+            var target=typeof(Sputnik.MainWindow).Assembly.GetCustomAttribute<System.Runtime.Versioning.TargetFrameworkAttribute>().FrameworkName;
+            if (target!=AppDomain.CurrentDomain.SetupInformation.TargetFrameworkName) throw new Exception("Test and application targets differ");
+            Console.WriteLine($"PASS: {target} WPF initialization, resize grip, auto-color selector and persistence on current Windows; process64={Environment.Is64BitProcess}");
         }
         finally { window.Close(); app.Shutdown(); }
     }

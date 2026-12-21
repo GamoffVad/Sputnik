@@ -1,10 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <Version>1.3.28.51</Version>
+    <Version>1.3.28.52</Version>
     <ApplicationIcon>Sputnik.ico</ApplicationIcon>
-    <TargetFramework Condition="'$(Win7)' != 'true'">net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <TargetFramework Condition="'$(Win7)' == 'true'">net48</TargetFramework>
+    <TargetFramework Condition="'$(WindowsCompatibility)' == '8'">net461</TargetFramework>
+    <TargetFramework Condition="'$(WindowsCompatibility)' == '8.1-10'">net462</TargetFramework>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>bin/$(Configuration)/$(TargetFramework)/</OutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;tests/**;bin/**;obj/**</DefaultItemExcludes>
@@ -21,13 +23,15 @@
     <Content Include="licenses/**/*" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
   </ItemGroup>
-  <PropertyGroup Condition="'$(Win7)' == 'true'">
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net48' Or '$(TargetFramework)' == 'net461' Or '$(TargetFramework)' == 'net462'">
+    <LegacyWindows>true</LegacyWindows>
     <LangVersion>14.0</LangVersion>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
   </PropertyGroup>
-  <ItemGroup Condition="'$(Win7)' == 'true'">
+  <ItemGroup Condition="'$(LegacyWindows)' == 'true'">
     <PackageReference Include="PolySharp" Version="1.15.0" PrivateAssets="all" />
     <PackageReference Include="System.Net.Http.Json" Version="10.0.5" />
+    <PackageReference Include="System.ValueTuple" Version="4.5.0" Condition="'$(TargetFramework)' == 'net461'" />
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
     <Reference Include="System.Net.Http" />

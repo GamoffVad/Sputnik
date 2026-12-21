@@ -144,7 +144,7 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
             };
             return button;
         }
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        Compatibility.SetLiveRegion(status);
         var autosave = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         bool pending = false;
         void PersistAppearance()

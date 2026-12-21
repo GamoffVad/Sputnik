@@ -71,6 +71,24 @@ public sealed class ChatProfilesPetsTests : IDisposable
     }
 
     [Fact]
+    public void PetAtlas_LargeSheetsOfDifferentResolutionsReuseTheSameCapacity()
+    {
+        int small = 3840 * 7680 * 4, large = 7200 * 4320 * 4;
+        Assert.Equal(PetAtlas.BufferSize(small), PetAtlas.BufferSize(large));
+        Assert.InRange(PetAtlas.BufferSize(small), large, PetPackages.MaximumImagePixels * 4);
+        Assert.Equal(128 * 128 * 4, PetAtlas.BufferSize(128 * 128 * 4));
+        Assert.Equal(PetPackages.MaximumImagePixels * 4, PetAtlas.BufferSize(PetPackages.MaximumImagePixels * 4));
+    }
+
+    [Theory]
+    [InlineData(0, 100)]
+    [InlineData(8193, 500)]
+    [InlineData(1024, 8193)]
+    [InlineData(8000, 4001)]
+    public void PetAtlas_RejectsInvalidSizesBeforeAllocation(int width, int height) =>
+        Assert.Throws<InvalidDataException>(() => PetPackages.ValidateImageSize(width, height));
+
+    [Fact]
     public void PetPackages_StagesInstallsUpdatesRemovesRestoresAndHardensArchive()
     {
         string pending = Path.Combine(tempDir, "preview");

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -55,11 +56,43 @@ internal static class PetFrames
         var drawing = new DrawingGroup { ClipGeometry = new RectangleGeometry(bounds) };
         drawing.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(bounds)));
         drawing.Children.Add(new ImageDrawing(frame, new Rect(0, 0, frame.PixelWidth, frame.PixelHeight)));
-        drawing.Freeze();
-        var image = new DrawingImage(drawing); image.Freeze(); return image;
+        var image = new DrawingImage(drawing);
+        // Freezing a DrawingImage also freezes its source. Live frames are
+        // written again on the next tick, on this same dispatcher.
+        if (frame.IsFrozen) image.Freeze();
+        return image;
+    }
+}
+
+// Each player (including the import preview) owns one of these. No bitmap is
+// shared across dispatchers, and buffers never reference a decoded atlas.
+internal sealed class PetFrameRenderer
+{
+    private WriteableBitmap? cell;
+    private RenderTargetBitmap? raster;
+    private WriteableBitmap? blend;
+    private byte[]? before, after;
+
+    internal BitmapSource ReadFrame(PetAtlas atlas, int index, int columns, int width, int height)
+    {
+        // Validate the sheet-local index before multiplication. An installed
+        // sheet can be changed or replaced after the package was validated.
+        if (index < 0 || columns <= 0 || width <= 0 || height <= 0 ||
+            index % columns >= atlas.Width / width || index / columns >= atlas.Height / height)
+            throw new InvalidDataException($"Кадр {index} ({width}×{height}, столбцов {columns}) вне листа {atlas.Width}×{atlas.Height}.");
+
+        var area = new Int32Rect(index % columns * width, index / columns * height, width, height);
+        if (cell is null || cell.PixelWidth != width || cell.PixelHeight != height ||
+            cell.DpiX != atlas.DpiX || cell.DpiY != atlas.DpiY || cell.IsFrozen)
+            cell = new WriteableBitmap(width, height, atlas.DpiX, atlas.DpiY, PixelFormats.Bgra32, null);
+
+        // Copy just this rectangle. Creating a WIC crop for every frame also
+        // kept the entire sheet alive while WPF was displaying the old frame.
+        cell.WritePixels(area, atlas.Pixels, atlas.Width * 4, 0, 0);
+        return cell;
     }
 
-    public static ImageSource Transition(ImageSource frame, ImageSource neutral, int index, int count, int frames, Size pixels, BitmapScalingMode scaling)
+    internal ImageSource Transition(ImageSource frame, ImageSource neutral, int index, int count, int frames, Size pixels, BitmapScalingMode scaling)
     {
         int span = Math.Min(frames, (count - 1) / 2);
         if (span <= 0) return frame;
@@ -67,26 +100,49 @@ internal static class PetFrames
         // Ease into and out of the shared pose. A linear mix changes the entire
         // silhouette and shadow immediately on the frame next to a clip boundary.
         if (span >= 6) amount = amount * amount * (3 - 2 * amount);
-        int width = Math.Max(1, (int)Math.Ceiling(pixels.Width)), height = Math.Max(1, (int)Math.Ceiling(pixels.Height));
-        byte[] Render(ImageSource source)
+        // Never create a display surface larger than the maximum native frame
+        // on high-DPI monitors. Preserve the aspect ratio when scaling down.
+        double limit = Math.Min(1, 2048 / Math.Max(pixels.Width, pixels.Height));
+        int width = Math.Max(1, (int)Math.Ceiling(pixels.Width * limit));
+        int height = Math.Max(1, (int)Math.Ceiling(pixels.Height * limit));
+        if (raster is null || raster.PixelWidth != width || raster.PixelHeight != height)
+        {
+            raster = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);
+            before = after = null;
+            blend = null;
+        }
+        void Render(ImageSource source)
         {
             var visual = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(visual, scaling);
             double scale = Math.Min(width / source.Width, height / source.Height);
             double w = source.Width * scale, h = source.Height * scale;
             using (var dc = visual.RenderOpen()) dc.DrawImage(source, new Rect((width - w) / 2, (height - h) / 2, w, h));
-            var bitmap = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32); bitmap.Render(visual);
-            var data = new byte[width * height * 4]; bitmap.CopyPixels(data, width * 4, 0); return data;
+            raster.Clear();
+            raster.Render(visual);
         }
         // Use the same rasterization for endpoints, blends and the main action.
         // Switching between a native DrawingImage and a screen-sized bitmap
         // changes edge filtering at non-native sizes, especially on white.
-        byte[] after = Render(amount <= 0 ? neutral : frame);
-        if (amount is > 0 and < 1)
-        {
-            byte[] before = Render(neutral); int mix = (int)Math.Round(amount * 256);
-            for (int i = 0; i < after.Length; i++) after[i] = (byte)((before[i] * (256 - mix) + after[i] * mix + 128) >> 8);
-        }
-        var result = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, after, width * 4);
-        result.Freeze(); return result;
+        Render(amount <= 0 ? neutral : frame);
+        if (amount <= 0 || amount >= 1) return raster;
+
+        int stride = width * 4;
+        after ??= new byte[stride * height];
+        before ??= new byte[stride * height];
+        blend ??= new WriteableBitmap(width, height, 96, 96, PixelFormats.Pbgra32, null);
+        raster.CopyPixels(after, stride, 0);
+        Render(neutral);
+        raster.CopyPixels(before, stride, 0);
+        int mix = (int)Math.Round(amount * 256);
+        for (int i = 0; i < after.Length; i++) after[i] = (byte)((before[i] * (256 - mix) + after[i] * mix + 128) >> 8);
+        blend.WritePixels(new Int32Rect(0, 0, width, height), after, stride, 0);
+        return blend;
+    }
+
+    internal void Release()
+    {
+        cell = blend = null;
+        raster = null;
+        before = after = null;
     }
 }

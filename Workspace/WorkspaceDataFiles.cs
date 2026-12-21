@@ -19,7 +19,7 @@ internal sealed class DataFilesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         Host.BeginEditor();
         var root = Page("Импорт и экспорт", Button("Назад", () => OpenSection(Host.CurrentSection)), 18);
         var status = Status(12);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Assertive);
+        Compatibility.SetLiveRegion(status, assertive: true);
         var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
         footer.Children.Add(status);
         footer.Children.Add(Button("Открыть папку данных", () =>

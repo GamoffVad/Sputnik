@@ -204,7 +204,7 @@ internal sealed class PetsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         AutomationProperties.SetName(smoothing, "Сглаживание");
         page.Children.Add(Actions(smoothing, Button("Обычная скорость · 1×", () => speed.Value = 1)));
         var status = Status(11);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        Compatibility.SetLiveRegion(status);
         page.Children.Add(status);
 
         var autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -347,6 +347,7 @@ internal sealed class PetsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
                 int columns = clip["columns"]!.GetValue<int>(), width = clip["frameWidth"]!.GetValue<int>(), height = clip["frameHeight"]!.GetValue<int>();
                 int count = clip["frameCount"]!.GetValue<int>(), fps = clip["fps"]!.GetValue<int>();
                 int[] counts = sources.Select(part => part["frames"]?.GetValue<int>() ?? count).ToArray();
+                var renderer = new PetFrameRenderer();
                 int last = -1;
                 void Render()
                 {
@@ -364,14 +365,14 @@ internal sealed class PetsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
                             int part = 0;
                             while (index >= counts[part]) index -= counts[part++];
                             if (!sheets.TryGet(part, out var atlas)) { elapsed.Stop(); return; }
-                            var frame = new CroppedBitmap(atlas, new Int32Rect(index % columns * width, index / columns * height, width, height));
+                            var frame = renderer.ReadFrame(atlas!, index, columns, width, height);
                             presentation = PetFrames.Present(frame, viewport);
                         }
                         if (neutralFrame is not null)
                         {
                             double side = Math.Min(image.ActualWidth > 0 ? image.ActualWidth : image.Height, image.Height);
-                            double dpi = VisualTreeHelper.GetDpi(image).DpiScaleX;
-                            presentation = PetFrames.Transition(presentation, PetFrames.Present(neutralFrame, neutralViewport),
+                            double dpi = Compatibility.GetDpi(image).DpiScaleX;
+                            presentation = renderer.Transition(presentation, PetFrames.Present(neutralFrame, neutralViewport),
                                 absoluteIndex, count, neutral?["blendFrames"]?.GetValue<int>() ?? 3,
                                 new Size(side * dpi, side * dpi), RenderOptions.GetBitmapScalingMode(image));
                         }

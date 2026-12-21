@@ -221,7 +221,7 @@ internal sealed partial class StickyNoteWindow : Window
         deletePanel.Children.Add(deleteHint);
         var deleteError = new TextBlock { FontSize = 12, TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         deleteError.UseTheme(TextBlock.ForegroundProperty, "Ink");
-        AutomationProperties.SetLiveSetting(deleteError, AutomationLiveSetting.Assertive);
+        Compatibility.SetLiveRegion(deleteError, assertive: true);
         deletePanel.Children.Add(deleteError);
         var deleteFrame = new Border { Child = deletePanel, CornerRadius = new CornerRadius(10),
             BorderThickness = new Thickness(1), Padding = new Thickness(8) };

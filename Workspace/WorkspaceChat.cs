@@ -113,7 +113,7 @@ internal sealed partial class ChatScreen(IWorkspaceHost host) : WorkspaceScreen(
         input.ToolTip = "Enter — отправить · Shift+Enter — новая строка";
         var status = Status();
         status.Margin = new Thickness(2, 0, 0, 5);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        Compatibility.SetLiveRegion(status);
         status.Unloaded += (_, _) => WorkspaceUi.SetWaiting(status, false);
         var submit = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon);
         submit.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSendButton");

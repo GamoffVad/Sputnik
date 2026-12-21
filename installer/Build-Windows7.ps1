@@ -17,26 +17,7 @@ $out = Join-Path $work "v$Version"
 $Compiler = (Resolve-Path -LiteralPath $Compiler).Path
 New-Item -ItemType Directory -Force $dependencies, $out | Out-Null
 
-function Assert-MicrosoftPackage([string] $Path, [string] $ExpectedHash) {
-    if ((Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $ExpectedHash) {
-        throw "Unexpected SHA-256 for $Path"
-    }
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Microsoft Corporation,') {
-        throw "Invalid Microsoft signature for $Path"
-    }
-}
-
-function Get-MicrosoftPackage([string] $Path, [string] $Url, [string] $ExpectedHash) {
-    if (Test-Path -LiteralPath $Path -PathType Leaf) {
-        Assert-MicrosoftPackage $Path $ExpectedHash
-        return
-    }
-    $download = "$Path.download.exe"
-    Invoke-WebRequest -Uri $Url -OutFile $download
-    Assert-MicrosoftPackage $download $ExpectedHash
-    Move-Item -LiteralPath $download -Destination $Path
-}
+. (Join-Path $PSScriptRoot 'Get-MicrosoftPackage.ps1')
 
 $framework = Join-Path $dependencies 'NDP48-x86-x64-AllOS-ENU.exe'
 Get-MicrosoftPackage $framework 'https://go.microsoft.com/fwlink/?linkid=2088631' '0A3A390C47E639D0F7FC65B21195FEE6B7F65B066F80F70C60FAB191D14B7E40'

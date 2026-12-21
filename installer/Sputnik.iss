@@ -2,17 +2,25 @@
   #error AppVersion must be passed with /DAppVersion
 #endif
 #ifndef PublishDir
-  #error PublishDir must point to the published win-x64 folder
+  #error PublishDir must point to the published application folder
 #endif
 #ifndef InstallerOutput
   #error InstallerOutput must point to the destination directory
 #endif
 #ifdef LegacyArchitecture
   #ifndef NetFrameworkInstaller
-    #error NetFrameworkInstaller must point to the .NET Framework 4.8 offline installer
+    #error NetFrameworkInstaller must point to the .NET Framework offline installer
   #endif
   #if LegacyArchitecture != "x64" && LegacyArchitecture != "x86"
     #error LegacyArchitecture must be x64 or x86
+  #endif
+#endif
+#ifdef Windows8PublishDir
+  #ifndef LegacyArchitecture
+    #error The Windows 8/10 installer requires LegacyArchitecture
+  #endif
+  #ifndef Windows8FrameworkInstaller
+    #error Windows8FrameworkInstaller must point to the .NET Framework 4.6.1 offline installer
   #endif
 #endif
 #ifndef AppKey
@@ -49,7 +57,11 @@ ArchitecturesAllowed=x86compatible and not x64compatible
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
   #endif
+  #ifdef Windows8PublishDir
+MinVersion=6.2
+  #else
 MinVersion=6.1sp1
+  #endif
 #else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -61,7 +73,11 @@ ChangesAssociations=yes
 UninstallDisplayIcon={app}\Sputnik.exe
 OutputDir={#InstallerOutput}
 #ifdef LegacyArchitecture
+  #ifdef Windows8PublishDir
+OutputBaseFilename=SputnikSetup-{#AppVersion}-win8-win10-{#LegacyArchitecture}
+  #else
 OutputBaseFilename=SputnikSetup-{#AppVersion}-win7-{#LegacyArchitecture}
+  #endif
 #else
 #ifdef VersionedOutput
 OutputBaseFilename=SputnikSetup-{#AppVersion}-win10-win11-x64
@@ -94,19 +110,29 @@ english.OpenLogs=Setup logs
 russian.Running=Закройте питомца через пункт «Закрыть питомца» в его меню, затем повторите установку. Журнал находится в %1.
 english.Running=Choose Quit pet from the pet menu, then run setup again. The log is in %1.
 #ifdef LegacyArchitecture
-russian.InstallingFramework=Установка .NET Framework 4.8…
-english.InstallingFramework=Installing .NET Framework 4.8…
-russian.FrameworkFailed=Не удалось установить .NET Framework 4.8 (код %1). Проверьте обновления Windows 7 SP1 и журналы в %2.
-english.FrameworkFailed=Could not install .NET Framework 4.8 (code %1). Check the Windows 7 SP1 updates and the logs in %2.
-russian.FrameworkRestart=Перезагрузите Windows после установки .NET Framework 4.8, затем снова запустите установщик «Спутника».
-english.FrameworkRestart=Restart Windows to finish installing .NET Framework 4.8, then run Sputnik setup again.
+russian.InstallingFramework=Установка .NET Framework %1…
+english.InstallingFramework=Installing .NET Framework %1…
+russian.FrameworkFailed=Не удалось установить .NET Framework %1 (код %2). Проверьте обновления Windows и журналы в %3.
+english.FrameworkFailed=Could not install .NET Framework %1 (code %2). Check Windows updates and the logs in %3.
+russian.FrameworkRestart=Перезагрузите Windows после установки .NET Framework %1, затем снова запустите установщик «Спутника».
+english.FrameworkRestart=Restart Windows to finish installing .NET Framework %1, then run Sputnik setup again.
 #endif
 
 [Files]
-#ifdef LegacyArchitecture
+#ifdef Windows8PublishDir
+Source: "{#Windows8FrameworkInstaller}"; DestName: "NetFramework461Setup.exe"; Flags: dontcopy
+Source: "{#NetFrameworkInstaller}"; DestName: "NetFramework462Setup.exe"; Flags: dontcopy solidbreak
+; Only the binaries differ. Store the large pet assets just once.
+Source: "{#Windows8PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion solidbreak; Check: IsWindows8
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion solidbreak; Check: not IsWindows8
+Source: "{#PublishDir}\wwwroot\*"; DestDir: "{app}\wwwroot"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+Source: "{#PublishDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
+  #ifdef LegacyArchitecture
 Source: "{#NetFrameworkInstaller}"; DestName: "NetFramework48Setup.exe"; Flags: dontcopy
-#endif
+  #endif
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+#endif
 
 [InstallDelete]
 Type: files; Name: "{app}\wwwroot\assets\hudi.png"
@@ -156,6 +182,8 @@ var
   FilesInstalled: Boolean;
 #ifdef LegacyArchitecture
   FrameworkPage: TOutputMarqueeProgressWizardPage;
+  FrameworkVersion, FrameworkSetupFile: String;
+  MinimumRelease: Cardinal;
 #endif
 
 function OpenEvent(DesiredAccess: LongWord; InheritHandle: Boolean; Name: String): THandle;
@@ -178,6 +206,14 @@ begin
   end;
 end;
 
+#ifdef Windows8PublishDir
+function IsWindows8: Boolean;
+begin
+  { Windows 8.0 is the only supported target below 6.3 (Windows 8.1). }
+  Result := GetWindowsVersion < $06030000;
+end;
+#endif
+
 function InitializeSetup: Boolean;
 var
   Name: String;
@@ -198,6 +234,27 @@ begin
   else
     LogFolder := ExtractFileDir(ExpandConstant('{log}'));
   WriteInstallLog('Sputnik {#AppVersion} setup started. Detailed log: ' + ExpandConstant('{log}'));
+#ifdef LegacyArchitecture
+  #ifdef Windows8PublishDir
+  if IsWindows8 then
+  begin
+    FrameworkVersion := '4.6.1';
+    FrameworkSetupFile := 'NetFramework461Setup.exe';
+    MinimumRelease := 394254;
+  end
+  else
+  begin
+    FrameworkVersion := '4.6.2';
+    FrameworkSetupFile := 'NetFramework462Setup.exe';
+    MinimumRelease := 394802;
+  end;
+  #else
+  FrameworkVersion := '4.8';
+  FrameworkSetupFile := 'NetFramework48Setup.exe';
+  MinimumRelease := 528040;
+  #endif
+  WriteInstallLog('Required .NET Framework: ' + FrameworkVersion);
+#endif
   Result := True;
 end;
 
@@ -222,7 +279,7 @@ begin
   LogsButton.Caption := CustomMessage('OpenLogs');
   LogsButton.OnClick := @OpenLogs;
 #ifdef LegacyArchitecture
-  FrameworkPage := CreateOutputMarqueeProgressPage(CustomMessage('InstallingFramework'), '');
+  FrameworkPage := CreateOutputMarqueeProgressPage(FmtMessage(CustomMessage('InstallingFramework'), [FrameworkVersion]), '');
 #endif
 end;
 
@@ -247,40 +304,45 @@ begin
 end;
 
 #ifdef LegacyArchitecture
-function EnsureFramework(var NeedsRestart: Boolean): String;
+function FrameworkInstalled: Boolean;
 var
   Release: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKLM32, FrameworkKey, 'Release', Release) and (Release >= MinimumRelease);
+end;
+
+function EnsureFramework(var NeedsRestart: Boolean): String;
+var
   ResultCode: Integer;
   FrameworkLog: String;
 begin
   Result := '';
-  if RegQueryDWordValue(HKLM32, FrameworkKey, 'Release', Release) and (Release >= 528040) then
+  if FrameworkInstalled then
   begin
-    WriteInstallLog('.NET Framework 4.8 or newer is already installed.');
+    WriteInstallLog('.NET Framework ' + FrameworkVersion + ' or newer is already installed.');
     Exit;
   end;
 
   FrameworkLog := ChangeFileExt(PersistentLog, '.framework.html');
   if PersistentLog = '' then
-    FrameworkLog := AddBackslash(LogFolder) + 'Sputnik-NetFramework48.html';
-  WriteInstallLog('Installing bundled .NET Framework 4.8. Log: ' + FrameworkLog);
+    FrameworkLog := AddBackslash(LogFolder) + 'Sputnik-NetFramework.html';
+  WriteInstallLog('Installing bundled .NET Framework ' + FrameworkVersion + '. Log: ' + FrameworkLog);
   FrameworkPage.Show;
   try
     FrameworkPage.Animate;
-    ExtractTemporaryFile('NetFramework48Setup.exe');
-    if ShellExec('runas', ExpandConstant('{tmp}\NetFramework48Setup.exe'),
+    ExtractTemporaryFile(FrameworkSetupFile);
+    if ShellExec('runas', ExpandConstant('{tmp}\') + FrameworkSetupFile,
         '/q /norestart /log "' + FrameworkLog + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     begin
       WriteInstallLog('.NET Framework offline installer exit code: ' + IntToStr(ResultCode));
       NeedsRestart := (ResultCode = 3010) or (ResultCode = 1641);
       if NeedsRestart then
-        Result := CustomMessage('FrameworkRestart')
-      else if (ResultCode <> 0) or
-              not RegQueryDWordValue(HKLM32, FrameworkKey, 'Release', Release) or (Release < 528040) then
-        Result := FmtMessage(CustomMessage('FrameworkFailed'), [IntToStr(ResultCode), LogFolder]);
+        Result := FmtMessage(CustomMessage('FrameworkRestart'), [FrameworkVersion])
+      else if (ResultCode <> 0) or not FrameworkInstalled then
+        Result := FmtMessage(CustomMessage('FrameworkFailed'), [FrameworkVersion, IntToStr(ResultCode), LogFolder]);
     end
     else
-      Result := FmtMessage(CustomMessage('FrameworkFailed'), [IntToStr(ResultCode), LogFolder]);
+      Result := FmtMessage(CustomMessage('FrameworkFailed'), [FrameworkVersion, IntToStr(ResultCode), LogFolder]);
   finally
     FrameworkPage.Hide;
   end;

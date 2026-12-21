@@ -88,7 +88,7 @@ internal sealed class SharingScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         Field(page, "Ссылка для отправки", template);
         page.Children.Add(Text("{text} — текст заметки, {title} — тема письма. Ссылка должна содержать {text}.", "Muted", 11));
         var status = Status(11);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Assertive);
+        Compatibility.SetLiveRegion(status, assertive: true);
         name.TextChanged += (_, _) => status.Text = "";
         template.TextChanged += (_, _) => status.Text = "";
         footer.Children.Add(status);

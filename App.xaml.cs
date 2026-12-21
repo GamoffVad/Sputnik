@@ -32,6 +32,11 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+#if NET461 || NET462
+        // These HttpClientHandler versions rely on the process-wide TLS setting.
+        if (System.Net.ServicePointManager.SecurityProtocol != 0)
+            System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
+#endif
         bool desktopOnly = e.Args.Contains("--desktop-only");
         showRequest = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Sputnik.OpenWorkspace");
         instance = new Mutex(true, @"Local\Sputnik.Desktop", out bool first);

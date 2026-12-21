@@ -35,7 +35,9 @@ internal static class RoundedWindow
         if (frame.Child is FrameworkElement child) child.SizeChanged += (_, _) => ClipContent();
         frame.Loaded += (_, _) => { UpdateShape(window, frame); ClipContent(); };
         window.SizeChanged += (_, _) => UpdateShape(window, frame);
+#if !NET461
         window.DpiChanged += (_, _) => window.Dispatcher.BeginInvoke(new Action(() => { UpdateShape(window, frame); ClipContent(); }));
+#endif
         if (useWindowMaterial) WindowMaterial.Attach(window, frame);
     }
 

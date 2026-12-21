@@ -23,6 +23,29 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Удаление доступно в разделе «Установленные приложения» в параметрах Windows. Пользовательские данные в `%LOCALAPPDATA%\Sputnik` сохраняются.
 
+## Windows 8, 8.1 и 10
+
+Для Windows 8.0, 8.1 и всех выпусков Windows 10, включая 1507 и 1511, предусмотрены два офлайн-установщика. SP1 не требуется. Для 64-разрядной Windows выберите `SputnikSetup-<версия>-win8-win10-x64.exe`, для 32-разрядной — `SputnikSetup-<версия>-win8-win10-x86.exe`. В файлах будущих выпусков на GitHub им соответствуют `Sputnik-<версия>-Windows-8-10-x64.exe` и `Sputnik-<версия>-Windows-8-10-x86.exe`.
+
+| Система | Сборка приложения | Минимальная версия .NET Framework |
+| --- | --- | --- |
+| Windows 8.0 | `net461` | [4.6.1](https://learn.microsoft.com/ru-ru/dotnet/framework/migration-guide/versions-and-dependencies#net-framework-461) |
+| Windows 8.1, Windows 10 | `net462` | [4.6.2](https://support.microsoft.com/en-us/servicing/dotnetframework/2017/11/the-net-framework-4-6-2-offline-installer-for-windows) |
+
+Мастер определяет систему и использует уже установленную версию .NET Framework, если она подходит. Оба пакета Microsoft входят в установщик. Если требуется обновить .NET Framework, Windows может запросить права администратора и перезагрузку. После перезагрузки запустите мастер повторно.
+
+Windows 8.0 поддерживается экспериментально. Microsoft [прекратила поддержку .NET Framework 4.6.1](https://dotnet.microsoft.com/ru-ru/download/dotnet-framework/net461), а часть библиотек поставляется для .NET Standard 2.0 без гарантий совместимости с 4.6.1. На Windows 10 x64 начиная с 1809 предпочтителен основной установщик со встроенным .NET.
+
+Сборка из корня проекта в PowerShell 7 с .NET SDK 10 и Inno Setup 7 создаёт оба файла в `artifacts/compat/v<версия>`. Параметр `-Architecture x64` или `-Architecture x86` ограничивает сборку одной разрядностью.
+
+```powershell
+$version = ([xml](Get-Content -Raw .\Sputnik.csproj)).Project.PropertyGroup[0].Version
+.\installer\Build-Windows8-10.ps1 -Version $version `
+  -Compiler "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
+```
+
+Для проверки на чистой системе убедитесь, что в журнале есть нужная строка `Required .NET Framework`, запустите питомца и проверьте сохранение настроек. При повторной установке мастер должен пропустить установку .NET Framework. Проверки WPF в CI запускают обе сборки на современной Windows и не заменяют этот тест на старой системе.
+
 ## Windows 7 SP1
 
 Отдельная сборка работает на .NET Framework 4.8. В каждом установщике есть автономный пакет .NET Framework 4.8. Для установки .NET Framework может потребоваться пароль администратора и перезагрузка.

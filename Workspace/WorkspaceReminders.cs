@@ -164,7 +164,7 @@ internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         page.Children.Add(repeatRow);
 
         var status = Status(11);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Assertive);
+        Compatibility.SetLiveRegion(status, assertive: true);
         page.Children.Add(status);
         void Invalid(string message, UIElement input)
         {

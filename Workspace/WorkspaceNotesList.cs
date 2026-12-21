@@ -58,7 +58,7 @@ internal sealed class NotesListScreen(IWorkspaceHost host) : ToolScreen(host)
         top.Children.Add(searchFrame);
         var count = Text("", "Muted", 11); count.Margin = new Thickness(1, 7, 0, 0);
         AutomationProperties.SetName(count, "Количество заметок");
-        AutomationProperties.SetLiveSetting(count, AutomationLiveSetting.Polite);
+        Compatibility.SetLiveRegion(count);
         top.Children.Add(count);
         var list = new StackPanel();
         var scroll = new ScrollViewer { Content = list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

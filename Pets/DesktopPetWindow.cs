@@ -90,7 +90,12 @@ internal sealed partial class DesktopPetWindow : Window
     private HashSet<string> disabledMotions = new(StringComparer.Ordinal);
     private Pet? active;
     private AnimationClip? current;
-    private BitmapSource? sheet;
+    private PetAtlas? sheet;
+    private byte[]? spareSheet;
+    private readonly PetFrameRenderer renderer = new();
+    private bool lowMemory;
+    internal Action<string, string> PlaybackDiagnostic { get; set; } =
+        (stage, details) => App.WriteDiagnostic(stage, details);
     private BitmapSource? displayedFrame;
     private BitmapSource? neutralFrame;
     private ImageSource? entryFrame;
@@ -98,7 +103,7 @@ internal sealed partial class DesktopPetWindow : Window
     private PetViewport? displayedViewport;
     private string? sheetFile;
     private string? preloadedFile;
-    private Task<BitmapSource?>? preloaded;
+    private Task<PetAtlas?>? preloaded;
     private string root = Assets;
     private DateTime loadedManifestUtc;
     private int lastFrame = -1;
@@ -222,7 +227,9 @@ internal sealed partial class DesktopPetWindow : Window
         timer.Start();
         LocationChanged += (_, _) => Follow();
         SizeChanged += (_, _) => Follow();
+#if !NET461
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => { ApplyPetSize(); Follow(); });
+#endif
 
         void Follow()
         {
@@ -258,7 +265,7 @@ internal sealed partial class DesktopPetWindow : Window
         {
             paused = command == "pause";
             if (paused || !HasEnabledMotion) elapsed.Stop();
-            else if (current is not null && MotionEnabled(current)) elapsed.Start();
+            else if (current is not null && sheet is not null && MotionEnabled(current)) elapsed.Start();
             else PlayNext();
             return;
         }

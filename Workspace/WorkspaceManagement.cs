@@ -16,7 +16,7 @@ internal sealed class ManageScreen(IWorkspaceHost host) : WorkspaceScreen(host)
     {
         var page = PageFields("Управление", titleSize: 18);
         var status = Status(11);
-        AutomationProperties.SetLiveSetting(status, AutomationLiveSetting.Polite);
+        Compatibility.SetLiveRegion(status);
         Grid Content(string title, string detail, string geometry, bool navigate = false)
         {
             var row = new Grid();
