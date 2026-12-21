@@ -100,7 +100,12 @@ jobs:
             }
           }
           $source = "artifacts/release/Sputnik-$env:APP_VERSION-Windows-source.zip"
-          git archive --format=zip -o $source HEAD -- ':(top,glob)*.cs' ':(top,glob)*.xaml' Core Desktop Pets Notes Features Workspace Sputnik.csproj Sputnik.ico .editorconfig Components Fonts Guide licenses wwwroot/assets/klyaksa wwwroot/assets/pets.json wwwroot/assets/icon-catalog.json wwwroot/assets/LUCIDE-LICENSE.txt installer tests/Sputnik.UnitTests tests/notification-check tests/PetPlaybackChecks.props tests/memory-check tests/neutral-pose-check tests/legacy-smoke tests/pet-removal-check tests/application-icons-check tests/favorites-notes-check tests/eagle-check tests/beat-package-check tests/tray-check tests/playback-controls-check tests/note-snapping-check "docs/releases/$env:APP_VERSION.md" docs/fixes/windows-memory.md README.md .gitignore .gitattributes
+          git archive --format=zip -o $source HEAD -- ':(top,glob)*.cs' ':(top,glob)*.xaml' Core Desktop Pets Notes Features Workspace Sputnik.csproj Sputnik.ico .editorconfig Components Fonts Guide licenses wwwroot/assets/klyaksa wwwroot/assets/pets.json wwwroot/assets/icon-catalog.json wwwroot/assets/LUCIDE-LICENSE.txt installer tests/Sputnik.UnitTests tests/vectors tests/notification-check tests/PetPlaybackChecks.props tests/memory-check tests/neutral-pose-check tests/legacy-smoke tests/pet-removal-check tests/application-icons-check tests/favorites-notes-check tests/eagle-check tests/beat-package-check tests/tray-check tests/playback-controls-check tests/note-snapping-check "docs/releases/$env:APP_VERSION.md" docs/fixes/windows-memory.md README.md .gitignore .gitattributes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Verify that the standalone Windows source archive includes every test fixture.
+          $sourceCheck = Join-Path $env:RUNNER_TEMP 'sputnik-source-check'
+          Expand-Archive -LiteralPath $source -DestinationPath $sourceCheck
+          dotnet test "$sourceCheck/tests/Sputnik.UnitTests/Sputnik.UnitTests.csproj" -c Release --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($env:INCLUDE_PETS -eq 'true') { & ./installer/Build-Pet-Packages.ps1 -OutputDir artifacts/release }
           Get-ChildItem artifacts/release -File | Sort-Object Name | ForEach-Object {
