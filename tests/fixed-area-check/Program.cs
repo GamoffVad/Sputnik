@@ -132,7 +132,6 @@ class Check
                 window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             }
             Console.WriteLine("PASS: seven pet switches and 28 size changes preserve the same visible support point despite different transparent padding and display scales.");
-            var originalOrigin = window.PointToScreen(new Point());
             var grabbedPoint = new Point(window.Width / 2, window.Height / 2);
             var originalPointer = window.PointToScreen(grabbedPoint);
             type.GetField("dragging", flags)!.SetValue(window, true);
@@ -146,6 +145,7 @@ class Check
                     throw new Exception("Transparent top edge still prevents upward movement");
             }
             Call("MoveDragTo", originalPointer, grabbedPoint);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             type.GetField("dragging", flags)!.SetValue(window, false);
             Console.WriteLine("PASS: native drag moves transparent window above screen top while keeping the grabbed point at the pointer.");
 
@@ -154,20 +154,29 @@ class Check
             if (!Equals(id, "sand-watchman-clean")) throw new Exception("Unexpected active pet");
             var clips = (Array)active.GetType().GetProperty("Animations")!.GetValue(active)!;
             var area = SystemParameters.WorkArea;
-            type.GetField("placementArea", flags)!.SetValue(window, area);
-            type.GetField("restingOrigin", flags)!.SetValue(window, new Point(area.Left - 30, area.Top - 30));
             foreach (var position in new[] {
                 new Point(area.Left - 30, area.Top - 30),
                 new Point(area.Right - 20, area.Bottom - 20),
                 new Point(area.Left - 200, area.Top + 100),
                 new Point(area.Left + 300, area.Top + 150) })
             {
-                type.GetField("restingOrigin", flags)!.SetValue(window, position);
-                type.GetField("standingAnchor", flags)!.SetValue(window, null);
-                Call("PositionAtRest");
+                // Drop on a physical pixel like a real native drag. WPF can
+                // round the 353.846 DIP Watchman window when positioning it.
+                var target = PresentationSource.FromVisual(window)!.CompositionTarget!.TransformToDevice.Transform(position);
+                var pointerOffset = window.PointToScreen(grabbedPoint) - window.PointToScreen(new Point());
+                type.GetField("dragging", flags)!.SetValue(window, true);
+                if (!(bool)Call("MoveDragTo", target + pointerOffset, grabbedPoint)) throw new Exception("Drop failed");
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                type.GetField("dragging", flags)!.SetValue(window, false);
+                var ground = (Point)type.GetProperty("GroundAnchor", flags)!.GetValue(window)!;
+                type.GetField("restingOrigin", flags)!.SetValue(window, new Point(window.Left, window.Top));
+                type.GetField("standingAnchor", flags)!.SetValue(window, ground);
                 Call("ApplyPetSize");
-                if ((new Point(window.Left, window.Top) - position).Length > .01)
-                    throw new Exception($"Drop position was constrained: {position}");
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                var actualOrigin = window.PointToScreen(new Point());
+                var delta = actualOrigin - target;
+                if ((Support() - ground).Length > .01 || Math.Max(Math.Abs(delta.X), Math.Abs(delta.Y)) > 1)
+                    throw new Exception($"Drop position was constrained: expected {target}, actual {actualOrigin}, anchor {Support()} vs {ground}");
             }
             var pointer = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
             try
