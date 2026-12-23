@@ -6,12 +6,20 @@
     "run": "https://github.com/GamoffVad/Sputnik/actions/runs/45904288062",
     "actualPackagesImportedAndPlayed": true
   },
-  "count": 12,
-  "installedLibraryMatchesCatalog": true,
+  "count": 13,
+  "installedLibraryMatchesCatalog": false,
   "removedPets": [],
   "allPackageAssetsByteVerified": true,
   "minimumWindowsVersion": "1.3.28.27",
   "pets": [
+    {
+      "id": "a122-rover-360",
+      "animations": 13,
+      "frames": 1248,
+      "sha256": "72c99d40ef4387e1b6ed60063621c244c81508fc63a6309a74b0d89cd4db01b4",
+      "bytes": 267719890,
+      "entries": 79
+    },
     {
       "id": "black-haired-doll",
       "animations": 10,
@@ -143,7 +151,7 @@
       "entries": 42
     }
   ],
-  "snapshotDate": "2026-11-23",
+  "snapshotDate": "2026-12-23",
   "minimumWindowsVersionByPet": {
     "military-eagle": "1.3.28.32"
   }

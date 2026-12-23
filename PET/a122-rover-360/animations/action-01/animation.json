@@ -1,0 +1,44 @@
+{
+  "id": "action-01",
+  "name": "Снежный дрифт",
+  "status": "available",
+  "existingClip": {
+    "name": "Снежный дрифт",
+    "frameWidth": 960,
+    "frameHeight": 960,
+    "columns": 4,
+    "frameCount": 96,
+    "fps": 24,
+    "sheets": [
+      {
+        "file": "rover-01-00.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-01-01.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-01-02.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-01-03.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-01-04.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-01-05.png",
+        "frames": 16
+      }
+    ]
+  },
+  "delivery": {
+    "packageAnimationIndex": 0,
+    "manifest": "../../package-manifest.json",
+    "preserveNativeResolution": true
+  }
+}

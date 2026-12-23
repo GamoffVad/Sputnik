@@ -1,0 +1,44 @@
+{
+  "id": "action-08",
+  "name": "Синяя мигалка",
+  "status": "available",
+  "existingClip": {
+    "name": "Синяя мигалка",
+    "frameWidth": 960,
+    "frameHeight": 960,
+    "columns": 4,
+    "frameCount": 96,
+    "fps": 24,
+    "sheets": [
+      {
+        "file": "rover-08-00.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-08-01.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-08-02.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-08-03.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-08-04.png",
+        "frames": 16
+      },
+      {
+        "file": "rover-08-05.png",
+        "frames": 16
+      }
+    ]
+  },
+  "delivery": {
+    "packageAnimationIndex": 7,
+    "manifest": "../../package-manifest.json",
+    "preserveNativeResolution": true
+  }
+}

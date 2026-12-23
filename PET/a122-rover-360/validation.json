@@ -1,0 +1,243 @@
+{
+  "id": "a122-rover-360",
+  "animations": 13,
+  "frames": 1248,
+  "sha256": "72c99d40ef4387e1b6ed60063621c244c81508fc63a6309a74b0d89cd4db01b4",
+  "bytes": 267719890,
+  "entries": 79,
+  "referenceInserted": false,
+  "loopEndpointsIdentical": true,
+  "nativeWindowsPlayback": {
+    "version": "1.3.28.51",
+    "framesMatched": 1248
+  },
+  "edgeMarginOrder": [
+    "left",
+    "top",
+    "right",
+    "bottom"
+  ],
+  "clips": [
+    {
+      "name": "01-Snow-Drift",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        78,
+        237,
+        77,
+        184
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "02-Orbital-Jump",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        243,
+        60,
+        255,
+        234
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "03-Axle-Break",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        107,
+        215,
+        116,
+        233
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "04-Snow-Beard",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        78,
+        218,
+        87,
+        154
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "05-Beacon",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        232,
+        225,
+        159,
+        224
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "06-Present",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        245,
+        171,
+        261,
+        231
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "07-Mitten",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        252,
+        221,
+        257,
+        232
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "08-Blue-Beacon",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        249,
+        235,
+        261,
+        232
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "09-Snowdrift",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        75,
+        60,
+        78,
+        176
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "10-Mandarin",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        231,
+        68,
+        261,
+        232
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "11-Satin-Bow",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        232,
+        223,
+        215,
+        232
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "12-Party-Popper",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        130,
+        72,
+        88,
+        233
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    },
+    {
+      "name": "13-Forward-Reverse",
+      "frames": 96,
+      "seconds": 4,
+      "frame_size": [
+        960,
+        960
+      ],
+      "edge_margins": [
+        154,
+        237,
+        280,
+        233
+      ],
+      "lossless_alpha": true,
+      "adjacent_duplicate_frames": 0
+    }
+  ]
+}

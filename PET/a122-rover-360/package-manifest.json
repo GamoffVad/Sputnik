@@ -1,0 +1,457 @@
+{
+  "schemaVersion": 2,
+  "id": "a122-rover-360",
+  "name": "А-122",
+  "description": "А-122, шестиколёсный курьер. Тринадцать движений, включая погоню за мандарином, упаковку в подарок, хлопушку и поездку вперёд и назад.",
+  "theme": {
+    "name": "Полярная ночь",
+    "accent": "#96D8FF",
+    "background": "#161C28",
+    "surface": "#293548"
+  },
+  "displayScale": 1.55,
+  "animations": [
+    {
+      "name": "Снежный дрифт",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-01-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-01-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-01-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-01-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-01-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-01-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Орбитальный прыжок",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-02-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-02-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-02-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-02-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-02-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-02-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Брейк на передней оси",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-03-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-03-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-03-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-03-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-03-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-03-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Снежная борода",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-04-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-04-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-04-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-04-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-04-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-04-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Новогодний спецрейс",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-05-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-05-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-05-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-05-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-05-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-05-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Аэротормоз с подарком",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-06-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-06-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-06-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-06-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-06-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-06-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Варежка на удачу",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-07-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-07-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-07-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-07-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-07-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-07-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Синяя мигалка",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-08-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-08-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-08-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-08-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-08-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-08-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Из сугроба",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-09-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-09-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-09-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-09-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-09-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-09-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Мандариновый переполох",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-10-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-10-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-10-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-10-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-10-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-10-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Сам себе подарок",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-11-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-11-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-11-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-11-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-11-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-11-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Хлопушка с обратной тягой",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-12-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-12-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-12-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-12-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-12-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-12-05.png",
+          "frames": 16
+        }
+      ]
+    },
+    {
+      "name": "Вперёд и назад",
+      "frameWidth": 960,
+      "frameHeight": 960,
+      "columns": 4,
+      "frameCount": 96,
+      "fps": 24,
+      "sheets": [
+        {
+          "file": "rover-13-00.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-13-01.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-13-02.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-13-03.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-13-04.png",
+          "frames": 16
+        },
+        {
+          "file": "rover-13-05.png",
+          "frames": 16
+        }
+      ]
+    }
+  ]
+}

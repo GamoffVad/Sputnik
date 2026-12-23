@@ -1,6 +1,6 @@
 # Питомцы «Спутника»
 
-Каталог соответствует установленной библиотеке на 27 ноября 2026 года: **12 питомцев**, включая встроенную Кляксу.
+На 23 декабря 2026 года в каталоге **13 питомцев**, включая встроенную Кляксу.
 
 [Спутник для Windows](https://github.com/GamoffVad/Sputnik/releases/tag/v1.3.28.42) · [Спутник для macOS](https://github.com/GamoffVad/Sputnik/releases/tag/macos-v0.2.7) · [Каталог JSON](catalog.json) · [Проверка](validation.json)
 
@@ -8,6 +8,7 @@
 
 | Питомец | Анимации | Кадры | Скачать |
 | --- | ---: | ---: | --- |
+| [А-122](a122-rover-360/README.md) | 13 | 1248 | [.pet](https://github.com/GamoffVad/Sputnik/releases/download/pets-2026-12-23/a122-rover-360.pet) · [Видео](https://github.com/GamoffVad/Sputnik/releases/download/pets-2026-12-23/a122-rover-360.mp4) |
 | [Брюнетка в очках](black-haired-doll/README.md) | 10 | 970 | [.pet](https://github.com/GamoffVad/Sputnik/releases/download/pets-2026-11-22/black-haired-doll.pet) |
 | [Праздничная ёлка](christmas-tree/README.md) | 13 | 1651 | [.pet](https://github.com/GamoffVad/Sputnik/releases/download/pets-2026-11-22/christmas-tree.pet) |
 | [Тканевый ниндзя](cloth-ninja/README.md) | 11 | 1056 | [.pet](https://github.com/GamoffVad/Sputnik/releases/download/pets-2026-11-22/cloth-ninja.pet) |
@@ -29,7 +30,7 @@
 
 У брюнетки выровнен масштаб на стыках и убрана зелёная примесь на кончиках волос. Прозрачность сохранена; референсных вставок и смешивания нет. В каждом движении сохранены 97 исходных кадров. [Сравнение до/после](black-haired-doll/README.md).
 
-Тяжёлые `.pet` публикуются в [едином выпуске библиотеки](https://github.com/GamoffVad/Sputnik/releases/tag/pets-2026-11-22); в Git хранятся манифесты, референсы и описания. Старые выпуски доступны в истории.
+Файлы `.pet` публикуются в [GitHub Releases](https://github.com/GamoffVad/Sputnik/releases). В Git хранятся манифесты, референсы и описания. Старые выпуски доступны в истории.
 
 
 
