@@ -53,7 +53,7 @@ internal static class Program
                 Call(pet,"ShowFrame",0);
                 var visible=(Rect)Call(pet,"VisibleBounds")!;
                 double top=pet.Top+pet.Height*visible.Top;
-                Call(controls,"ShowMenu","Орёл",false);
+                Call(controls,"ShowMenu","Орёл",Type.Missing);
                 var menu=(Window)Field(controls,"menu")!;menu.UpdateLayout();
                 if(top-menu.Height-10>=area.Top)
                     Check(Math.Abs(top-(menu.Top+menu.Height)-10)<1,"Context menu is anchored to transparent padding");

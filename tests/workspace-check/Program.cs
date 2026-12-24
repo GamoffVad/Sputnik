@@ -334,7 +334,7 @@ partial class Check
             var controls=Activator.CreateInstance(controlsType,pet,new Action<string>(_=>{}),new Action(()=>{}))!;
             try
             {
-                controlsType.GetMethod("ShowMenu")!.Invoke(controls,new object[]{"Тестовый питомец",false});
+                controlsType.GetMethod("ShowMenu")!.Invoke(controls,new object[]{"Тестовый питомец",Type.Missing});
                 var menu=(Window)controlsType.GetField("menu",Flags)!.GetValue(controls)!;
                 Layout(menu);
                 if (menu.ResizeMode != ResizeMode.NoResize || Find<Thumb>(menu).Any()) throw new Exception("Menu should not resize");

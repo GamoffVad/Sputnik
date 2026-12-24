@@ -44,7 +44,7 @@ static class Program
             Assert((bool)tray.GetType().GetProperty("Available",Flags)!.GetValue(tray)!,"Shell did not accept notification icon");
             var position=pet.RestoreBounds;
             var controls=Field(pet,"controls")!;
-            Call(controls,"ShowMenu","Fixture",false);Pump();
+            Call(controls,"ShowMenu","Fixture",Type.Missing);Pump();
             var buttons=(Dictionary<string,Button>)Field(controls,"menuItems")!;
             buttons["tray"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump();
             Assert(!pet.IsVisible&&!note.IsVisible&&(bool)Field(app,"hiddenInTray")!,"Hide left application windows visible");

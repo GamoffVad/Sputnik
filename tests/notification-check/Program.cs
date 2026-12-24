@@ -120,9 +120,19 @@ static class Check
                 Assert(bounds.Bottom <= overflow.ActualHeight && overflow.Height <= 320, "Overflow or error clipped action");
             }
             overflow.Close();
-            Call(controls, "ShowMenu", "Праздничная ёлка", false);
+            Call(controls, "ShowMenu", "Праздничная ёлка", Type.Missing);
             var menu = (Window)T("DesktopControls").GetField("menu", Flags)!.GetValue(controls)!;
             Layout(menu);
+            var notes = Find<Button>(menu).Single(b => AutomationProperties.GetName(b) == "Заметки");
+            void ExpectNoteAction(string action) =>
+                Assert(Find<TextBlock>(notes).Any(t => t.Text == action), "Missing note action: " + action);
+            ExpectNoteAction("Показать");
+            Call(controls, "SetNotesMode", Enum.Parse(T("NoteMode"), "Visible"));
+            ExpectNoteAction("Поверх окон");
+            Call(controls, "SetNotesMode", Enum.Parse(T("NoteMode"), "AboveWindows"));
+            ExpectNoteAction("Скрыть");
+            Call(controls, "SetNotesMode", Enum.Parse(T("NoteMode"), "Hidden"));
+            ExpectNoteAction("Показать");
             string version = T("AppVersion").GetProperty("Current", Flags)!.GetValue(null)!.ToString()!;
             var versionLabel = Find<TextBlock>(menu).Single(t => t.Text == "Спутник · " + version);
             var parsedVersion = Version.Parse(version);

@@ -222,6 +222,32 @@ static class Check
             standalone[0]!["frameCount"] = 3;
             var malformed = JsonSerializer.Deserialize(bundled.ToJsonString(), bundledPet.GetType(),
                 new JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+            // The default mode rests after a failed reaction. Only the next
+            // eligible input should start the following healthy motion.
+            Call(window, "UsePet", malformed, assets, null);
+            var interaction = Field(window, "interaction")!;
+            var clock = (Stopwatch)Field(window, "elapsed")!;
+            var resting = ((Image)Field(window, "sprite")!).Source;
+            Call(interaction, "Wait", 1000u, 900u, false);
+            Call(window, "ObserveActivity", 1100u, 1050u);
+            Assert(clock.IsRunning && ((string)Field(window, "sheetFile")!).EndsWith("sheet-0.png"),
+                "The first reaction did not start on the expected motion");
+            Call(window, "ShowFrame", 2);
+            Assert(diagnostics.SequenceEqual(new[]{"pet-frame"}) && !clock.IsRunning &&
+                ReferenceEquals(resting, ((Image)Field(window, "sprite")!).Source),
+                "Invalid cell did not restore the resting pose");
+            Call(interaction, "Wait", 2000u, 1900u, true);
+            Call(window, "ObserveActivity", 11999u, 11980u);
+            Assert(!clock.IsRunning, "Broken motion bypassed the reaction cooldown");
+            Call(window, "ObserveActivity", 12100u, 12050u);
+            Assert(clock.IsRunning && ((string)Field(window, "sheetFile")!).EndsWith("sheet-1.png") &&
+                diagnostics.Count == 1, "The next reaction did not skip the broken motion");
+            Console.WriteLine("PASS invalid reaction restored the resting pose and skipped the broken motion after cooldown.");
+
+            // Continuous playback instead advances immediately, including
+            // when a preloaded sheet cannot be allocated.
+            diagnostics.Clear();
+            window.GetType().GetField("interactionEnabled", Flags)!.SetValue(window, false);
             Call(window, "UsePet", malformed, assets, null);
             WaitForPreload(window);
             Call(window, "ShowFrame", 2);
