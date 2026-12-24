@@ -8,7 +8,11 @@ internal sealed record WeatherCity(string Name, double Latitude, double Longitud
 internal sealed record WeatherReading(double Temperature, double Wind, int Code, DateTimeOffset Updated, bool Cached, string Status);
 internal sealed class WeatherModule(string directory, HttpClient? client = null)
 {
+#if NET40
+    private static readonly HttpClient Shared = new(new LegacyHttpHandler(4, 4_000_000)) { Timeout = TimeSpan.FromSeconds(12) };
+#else
     private static readonly HttpClient Shared = new() { Timeout = TimeSpan.FromSeconds(12) };
+#endif
     private HttpClient Http => client ?? Shared;
     internal async Task<WeatherCity[]> Search(string name)
     {

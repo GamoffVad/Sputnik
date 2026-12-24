@@ -46,15 +46,20 @@ internal sealed partial class DesktopPetWindow
             ? items.OfType<JsonValue>().Select(item => item.TryGetValue<string>(out var name) ? name : "").Where(name => name.Length > 0)
             : [], StringComparer.Ordinal);
 
-    private void ApplyMotionSettings(JsonNode? workspace)
+    private void ApplyMotionSettings(JsonNode? workspace, bool modeChanged)
     {
         if (active is null) return;
         var next = DisabledMotions(workspace, active.Id);
-        if (disabledMotions.SetEquals(next)) return;
+        if (!modeChanged && disabledMotions.SetEquals(next)) return;
         disabledMotions = next;
         upcoming.Clear();
         if (pinned is not null && !MotionEnabled(pinned)) pinned = null;
-        if (!HasEnabledMotion) elapsed.Stop();
+        if (modeChanged || (interactionEnabled && (interaction.Waiting || current is null || !MotionEnabled(current))))
+        {
+            ResetInteraction();
+            PlayNext(showStill: interactionEnabled || !HasEnabledMotion);
+        }
+        else if (!HasEnabledMotion) elapsed.Stop();
         else if (current is null || sheet is null || !MotionEnabled(current)) PlayNext();
         else if (!paused) elapsed.Start();
     }
@@ -65,6 +70,7 @@ internal sealed partial class DesktopPetWindow
         // rounding every time a different canvas/scale is selected.
         Point? anchor = IsLoaded && active is not null ? standingAnchor ?? GroundAnchor : null;
         active = selected;
+        ResetInteraction();
         disabledMotions = DisabledMotions(workspace, selected.Id);
         controls.SetPetName(selected.Name);
         root = folder;
@@ -85,7 +91,7 @@ internal sealed partial class DesktopPetWindow
         preloadedFile = null;
         pinned = null;
         idle.ScaleY = 1;
-        if (!PlayNext(showStill: !HasEnabledMotion) && !(lowMemory && paused) && selected != builtins[0])
+        if (!PlayNext(showStill: interactionEnabled || !HasEnabledMotion) && !(lowMemory && paused) && selected != builtins[0])
         {
             UsePet(builtins[0], Assets);
             return;
@@ -163,19 +169,20 @@ internal sealed partial class DesktopPetWindow
         if (active is null) return false;
         if (upcoming.Count == 0)
         {
+            bool stillOnly = showStill && !HasEnabledMotion;
             var order = active.Animations.Where(clip => !unavailable.Contains(clip) &&
-                (showStill || (MotionEnabled(clip) && (pinned is null || clip == pinned)))).ToArray();
-            for (int index = shuffleMotions ? order.Length - 1 : 0; index > 0; index--)
+                (stillOnly || (MotionEnabled(clip) && (pinned is null || clip == pinned)))).ToArray();
+            for (int index = shuffleMotions && !showStill ? order.Length - 1 : 0; index > 0; index--)
             {
                 int swap = random.Next(index + 1);
                 (order[index], order[swap]) = (order[swap], order[index]);
             }
-            if (!shuffleMotions && pinned is null && current is not null)
+            if (!showStill && !firstReaction && !shuffleMotions && pinned is null && current is not null)
             {
                 int index = Array.IndexOf(order, current);
                 if (index >= 0) order = order.Skip(index + 1).Concat(order.Take(index + 1)).ToArray();
             }
-            if (shuffleMotions && order.Length > 1 && order[0] == current)
+            if (!showStill && !firstReaction && shuffleMotions && order.Length > 1 && order[0] == current)
             {
                 int swap = random.Next(1, order.Length);
                 (order[0], order[swap]) = (order[swap], order[0]);
@@ -198,7 +205,7 @@ internal sealed partial class DesktopPetWindow
                 current = next;
                 bool changedPose = previousPose?.File != CurrentNeutral?.File || previousPose?.Viewport != CurrentNeutral?.Viewport;
                 // Snapshot the outgoing pose before reusing the display buffer.
-                entryFrame = !lowMemory && changedPose && outgoing is not null
+                entryFrame = !showStill && !lowMemory && changedPose && outgoing is not null
                     ? PetFrames.Present(DetachBitmap(outgoing), outgoingViewport) : null;
                 if (changedPose) neutralFrame = null;
                 lastFrame = -1;
@@ -206,8 +213,18 @@ internal sealed partial class DesktopPetWindow
                 animationOffset = 0;
                 if (paused || showStill) elapsed.Stop();
                 DrawFrame(0);
-                if (showStill) upcoming.Clear();
-                else PreloadSheet(first.Next ?? upcoming.FirstOrDefault()?.Locate(0).File);
+                if (showStill)
+                {
+                    upcoming.Clear();
+                    if (interactionEnabled) WaitForActivity(afterMotion: false);
+                }
+                else
+                {
+                    firstReaction = false;
+                    interaction.Stop();
+                    timer.Interval = FrameInterval;
+                    PreloadSheet(first.Next ?? NextClipFile());
+                }
                 return true;
             }
             catch (OutOfMemoryException)
@@ -287,13 +304,75 @@ internal sealed partial class DesktopPetWindow
         });
     }
 
+    // A reaction only needs sheets from the current clip, never the next clip.
+    private string? NextClipFile() => interactionEnabled ? null : upcoming.FirstOrDefault()?.Locate(0).File;
+
+    private void ResetInteraction()
+    {
+        interaction.Stop();
+        timer.Interval = FrameInterval;
+        firstReaction = interactionEnabled;
+        restingFrame = null;
+        restingViewport = null;
+        restingImage = null;
+        idle.ScaleY = 1;
+    }
+
+    private void WaitForActivity(bool afterMotion)
+    {
+        elapsed.Reset();
+        animationOffset = 0;
+        idle.ScaleY = 1;
+        entryFrame = null;
+        if (!afterMotion)
+        {
+            // Keep the first presentation independent of the reusable frame
+            // buffer. It is also the resting pose for pets without a neutral PNG.
+            restingFrame = displayedFrame;
+            restingViewport = displayedViewport;
+            restingImage = sprite.Source;
+            renderer.Release();
+        }
+        else if (restingImage is not null)
+        {
+            displayedFrame = restingFrame;
+            displayedViewport = restingViewport;
+            sprite.Source = restingImage;
+        }
+        var sample = SessionActivity.Read();
+        interaction.Wait(SessionActivity.Now, sample, afterMotion);
+        timer.Interval = RestInterval;
+    }
+
+    private void ObserveActivity(uint now, uint? input)
+    {
+        if (!interactionEnabled || paused || dragging || !HasEnabledMotion || !interaction.Accept(now, input)) return;
+        if (!PlayNext() && !paused) WaitForActivity(afterMotion: true);
+    }
+
     private void RenderFrame()
     {
+        if (interaction.Waiting)
+        {
+            if (!paused && !dragging && HasEnabledMotion)
+            {
+                var sample = SessionActivity.Read();
+                ObserveActivity(SessionActivity.Now, sample);
+            }
+            return;
+        }
         if (current is null || !elapsed.IsRunning) return;
 
         if (current.FrameCount == 1)
         {
-            if (active?.Animations.Length == 1)
+            if (interactionEnabled)
+            {
+                // A one-frame pet gets a single small motion, never an idle loop.
+                double progress = AnimationSeconds / 1.1;
+                if (progress >= 1) AdvanceMotion();
+                else if (SystemParameters.ClientAreaAnimation) idle.ScaleY = 1 + .035 * Math.Sin(progress * Math.PI);
+            }
+            else if (active?.Animations.Length == 1)
                 idle.ScaleY = 1 + .012 * Math.Pow(Math.Sin(AnimationSeconds * Math.PI / 4.4), 2);
             else if (AnimationSeconds >= 1d / current.Fps) AdvanceMotion();
             return;
@@ -318,6 +397,11 @@ internal sealed partial class DesktopPetWindow
 
     private void AdvanceMotion()
     {
+        if (interactionEnabled)
+        {
+            WaitForActivity(afterMotion: true);
+            return;
+        }
         if (!PlayNext() && !paused && active != builtins[0]) UsePet(builtins[0], Assets);
     }
 
@@ -394,7 +478,7 @@ internal sealed partial class DesktopPetWindow
         displayedFrame = ReadCell(sheet, current, part.Index);
         displayedViewport = current.Viewport;
         PresentFrame(index);
-        if (changedSheet) PreloadSheet(part.Next ?? upcoming.FirstOrDefault()?.Locate(0).File);
+        if (changedSheet) PreloadSheet(part.Next ?? NextClipFile());
     }
 
     private BitmapSource ReadCell(PetAtlas atlas, AnimationClip clip, int index) =>

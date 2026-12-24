@@ -64,7 +64,7 @@ internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(hos
                         OpenSection("reminders");
                     }), remove);
         }
-        if (reminders.Count == 0) page.Children.Add(Text("Добавьте напоминание, чтобы получить его в нужное время.", "Muted"));
+        if (reminders.Count == 0) EmptyHint(page, "bell", "Напоминаний пока нет", "Нажмите «+», чтобы выбрать дату и время.");
     }
 
     internal void EditReminder(JsonObject? existing, string? noteId = null)
@@ -133,7 +133,7 @@ internal sealed class RemindersScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         UpdateRepeat();
         var schedule = new Grid { Margin = new Thickness(0, 0, 0, 4) };
         schedule.ColumnDefinitions.Add(new ColumnDefinition());
-        schedule.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = 142 });
+        schedule.ColumnDefinitions.Add(new ColumnDefinition { MinWidth = time.MinWidth });
         date.Margin = new Thickness(0, 0, 6, 0);
         schedule.Children.Add(date);
         Grid.SetColumn(time, 1);

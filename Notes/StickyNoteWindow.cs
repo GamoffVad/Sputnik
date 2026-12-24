@@ -31,6 +31,8 @@ internal sealed partial class StickyNoteWindow : Window
     private readonly Action<StickyNoteContent.BlockData[]> save;
     private bool dirty, deleted;
     private Action? requestDeletion;
+    private readonly Action<bool> setGroupTopmost;
+    internal void SetGroupTopmost(bool enabled) => setGroupTopmost(enabled);
     internal void RequestDeletion() => requestDeletion?.Invoke();
 
     private static readonly (string Id, string Name, PetTheme Theme)[] Colors =
@@ -85,7 +87,7 @@ internal sealed partial class StickyNoteWindow : Window
         var headerFrame = new Border { Child = header, Height = 30, Padding = new Thickness(6, 0, 6, 0),
             BorderThickness = new Thickness(0, 0, 0, 1) };
         headerFrame.UseTheme(Border.BackgroundProperty, "Field");
-        headerFrame.UseTheme(Border.BorderBrushProperty, "Edge");
+        headerFrame.UseTheme(Border.BorderBrushProperty, "Line");
         DockPanel.SetDock(headerFrame, Dock.Top);
         layout.Children.Add(headerFrame);
         header.MouseLeftButtonDown += (_, e) => { if (!e.Handled) DragMove(); };
@@ -99,17 +101,18 @@ internal sealed partial class StickyNoteWindow : Window
                 TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = "Создана " + made.ToString("d MMMM yyyy, HH:mm", culture) };
             stamp.UseTheme(TextBlock.ForegroundProperty, "Muted");
             AutomationProperties.SetName(stamp, "Создана " + text);
-            stamp.FontSize = 9.5;
             stamp.Margin = new Thickness(0, -1, 8, 0);
             creationStamp = stamp;
         }
-        var add = Button(Glyph("M8 3V13 M3 8H13", "Ink"), "Новая заметка", create, 26, header: true);
+        var add = Button(Glyph("M8 3V13 M3 8H13", "Link"), "Новая заметка", create, 26, header: true);
         add.Margin = new Thickness(0, 0, 6, 0);
         header.Children.Add(add);
         var headerActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         Grid.SetColumn(headerActions, 2);
         header.Children.Add(headerActions);
-        var close = Button(Glyph("M4 4L12 12 M12 4L4 12"), "Скрыть заметку", Close, 26, header: true);
+        var close = WorkspaceUi.CloseButton("Скрыть заметку");
+        close.Width = 26;
+        close.Click += (_, _) => Close();
         Action requestDelete = () => { };
         var remove = Button(Glyph("M3 5H17 M7 5V3H13V5 M5 5L6 17H14L15 5 M8 8V14 M12 8V14"),
             "Удалить заметку", () => requestDelete(), 26, header: true);
@@ -126,22 +129,31 @@ internal sealed partial class StickyNoteWindow : Window
         headerActions.Children.Add(separator);
         headerActions.Children.Add(remove);
         headerActions.Children.Add(close);
+        bool groupTopmost = false;
         void UpdatePin()
         {
-            if (Topmost) pinBadge.UseTheme(Border.BackgroundProperty, "Accent");
+            Topmost = pinned || groupTopmost;
+            if (pinned) pinBadge.UseTheme(Border.BackgroundProperty, "Accent");
             else pinBadge.Background = Brushes.Transparent;
-            pin.Content = Glyph(PinIcon, Topmost ? "AccentInk" : "Ink");
+            pin.Content = Glyph(PinIcon, pinned ? "AccentInk" : groupTopmost ? "Accent" : "Ink");
             ((FrameworkElement)pin.Content).Width = ((FrameworkElement)pin.Content).Height = 12;
-            string action = Topmost ? "Снять закрепление" : "Закрепить поверх окон";
+            string action = pinned ? "Снять закрепление" : "Закрепить поверх окон";
+            if (groupTopmost) action += " при следующем показе. Сейчас все заметки поверх окон";
             pin.ToolTip = action;
             AutomationProperties.SetName(pin, action);
         }
+        setGroupTopmost = enabled =>
+        {
+            if (groupTopmost == enabled) return;
+            groupTopmost = enabled;
+            UpdatePin();
+        };
         pin.Click += (_, _) =>
         {
-            Topmost = !Topmost;
+            pinned = !pinned;
             UpdatePin();
             Activate();
-            savePin(Topmost);
+            savePin(pinned);
         };
         UpdatePin();
         var heading = new TextBlock { Text = "Заметка", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
@@ -327,7 +339,7 @@ internal sealed partial class StickyNoteWindow : Window
         sharePanel.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { shareMenu.IsOpen = false; share.Focus(); e.Handled = true; } };
         menuPanel.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { menu.IsOpen = false; more.Focus(); e.Handled = true; } };
 
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 1, 4, 1) };
+        var toolbar = new UniformGrid { Rows = 1, Margin = new Thickness(5, 1, 3, 1), MaxWidth = 272, HorizontalAlignment = HorizontalAlignment.Left };
         var footerLayout = new DockPanel();
         var grip = new Thumb { Width = 21, Height = 21, VerticalAlignment = VerticalAlignment.Bottom, Cursor = Cursors.SizeNWSE, ToolTip = "Изменить размер", Focusable = true };
         AutomationProperties.SetName(grip, "Изменить размер заметки");
@@ -353,7 +365,8 @@ internal sealed partial class StickyNoteWindow : Window
         footerLayout.Children.Add(grip);
         footerLayout.Children.Add(toolbar);
         var footer = new Border { Child = footerLayout, BorderThickness = new Thickness(0, 1, 0, 0) };
-        footer.UseTheme(Border.BorderBrushProperty, "Edge");
+        footer.UseTheme(Border.BorderBrushProperty, "Line");
+        footer.UseTheme(Border.BackgroundProperty, "Header");
         DockPanel.SetDock(footer, Dock.Bottom);
         layout.Children.Add(footer);
         editor.Padding = new Thickness(7, 14, 14, 10);
@@ -411,8 +424,7 @@ internal sealed partial class StickyNoteWindow : Window
             paragraphStyle.Setters.Add(new Setter(Paragraph.MarginProperty, enabled ? new Thickness(0) : new Thickness(0, 0, 0, 3)));
             if (enabled)
             {
-                paragraphStyle.Setters.Add(new Setter(Block.LineHeightProperty, step));
-                paragraphStyle.Setters.Add(new Setter(Block.LineStackingStrategyProperty, LineStackingStrategy.BlockLineHeight));
+                NoteTextGrid.ApplyTo(paragraphStyle);
                 var runStyle = new Style(typeof(Run));
                 runStyle.Setters.Add(new Setter(Inline.BaselineAlignmentProperty, BaselineAlignment.Baseline));
                 editor.Resources[typeof(Run)] = runStyle;
@@ -527,18 +539,27 @@ internal sealed partial class StickyNoteWindow : Window
             saveFontSize?.Invoke(fontSize);
         };
         sizePanel.PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { sizeMenu.IsOpen = false; e.Handled = true; } };
+        sizeButton.Width = double.NaN;
         toolbar.Children.Add(sizeButton);
 
         void AddTool(object symbol, string name, Action command, FontWeight? weight = null, bool italic = false)
         {
             var tool = Button(symbol, name, () => { editor.Focus(); command(); }, 30);
+            tool.Width = double.NaN;
+            tool.MinWidth = 25;
             tool.FontWeight = weight ?? FontWeights.Medium;
             tool.FontStyle = italic ? FontStyles.Italic : FontStyles.Normal;
             toolbar.Children.Add(tool);
         }
 
         RefreshPlaceholder();
-        editor.TextChanged += (_, _) => { Changed(); textGrid.Schedule(); };
+        AttachTableTools(toolbar);
+        editor.TextChanged += (_, e) =>
+        {
+            if (e.UndoAction is UndoAction.Undo or UndoAction.Redo) StickyNoteContent.RestoreControls(editor.Document, Check, ConnectCheck);
+            Changed();
+            textGrid.Schedule();
+        };
         editor.PreviewKeyDown += EditorKey;
         DataObject.AddPastingHandler(editor, OnPaste);
         editor.SelectionChanged += (_, _) => UpdateImageHandles();
@@ -548,6 +569,7 @@ internal sealed partial class StickyNoteWindow : Window
             Inline? container = image.Parent switch
             {
                 BlockUIContainer { Parent: Floater floater } => floater,
+                Grid { Parent: BlockUIContainer { Parent: Floater restored } } => restored,
                 InlineUIContainer inline => inline,
                 _ => null,
             };

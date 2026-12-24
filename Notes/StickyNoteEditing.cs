@@ -37,7 +37,7 @@ internal sealed partial class StickyNoteWindow
             point = point.GetNextContextPosition(LogicalDirection.Forward))
         {
             if (point.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.EmbeddedElement &&
-                point.GetAdjacentElement(LogicalDirection.Forward) is Image image)
+                StickyNoteContent.EmbeddedImage(point.GetAdjacentElement(LogicalDirection.Forward)) is { } image)
                 yield return image;
         }
     }
@@ -68,9 +68,15 @@ internal sealed partial class StickyNoteWindow
     {
         try
         {
-            editor.Selection.Text = "";
-            var inserted = StickyNoteContent.ImageInline(StickyNoteContent.ToPng(source), editor.CaretPosition);
-            editor.CaretPosition = inserted.ElementEnd.GetInsertionPosition(LogicalDirection.Forward);
+            var png = StickyNoteContent.ToPng(source);
+            editor.BeginChange();
+            try
+            {
+                editor.Selection.Text = "";
+                var inserted = StickyNoteContent.ImageInline(png, editor.CaretPosition);
+                editor.CaretPosition = inserted.ElementEnd.GetInsertionPosition(LogicalDirection.Forward);
+            }
+            finally { editor.EndChange(); }
         }
         catch (Exception error) when (error is IOException or NotSupportedException or FileFormatException or ArgumentException or InvalidOperationException)
         {
@@ -80,14 +86,35 @@ internal sealed partial class StickyNoteWindow
 
     private static string? ReadClipboardText(IDataObject data, string format)
     {
-        try { return data.GetData(format) as string; }
+        try
+        {
+            object? value = data.GetData(format);
+            if (format == DataFormats.Html && value is MemoryStream { Length: <= 4_000_000 } stream)
+                return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+            return value as string;
+        }
         catch (System.Runtime.InteropServices.ExternalException) { return null; }
     }
 
     private void OnPaste(object sender, DataObjectPastingEventArgs e)
     {
         var data = e.DataObject;
+        var target = CurrentTable();
+        if (NoteTableClipboard.Read(data) is { } ownTable)
+        {
+            e.CancelCommand();
+            if (target is not null) PasteCells(target, ownTable);
+            else InsertPastedBlocks([ownTable]);
+            return;
+        }
         string? text = ReadClipboardText(data, DataFormats.UnicodeText) ?? ReadClipboardText(data, DataFormats.Text);
+        string? html = ReadClipboardText(data, DataFormats.Html);
+        if (target is not null && StickyNotePaste.Cells(text, html) is { } cells)
+        {
+            e.CancelCommand();
+            PasteCells(target, cells);
+            return;
+        }
         if (string.IsNullOrWhiteSpace(text) && ClipboardImage(data) is { } picture)
         {
             e.CancelCommand();
@@ -95,8 +122,7 @@ internal sealed partial class StickyNoteWindow
             return;
         }
 
-        if (editor.CaretPosition.Paragraph?.Parent is not TableCell &&
-            StickyNotePaste.Detect(text, ReadClipboardText(data, DataFormats.Html)) is { } pasted)
+        if (target is null && StickyNoteContent.CellAt(editor.CaretPosition) is null && StickyNotePaste.Detect(text, html) is { } pasted)
         {
             e.CancelCommand();
             InsertPastedBlocks(pasted);
@@ -115,62 +141,57 @@ internal sealed partial class StickyNoteWindow
         else e.CancelCommand();
     }
 
-    private void InsertPastedBlocks(StickyNoteContent.BlockData[] pasted)
+    private void InsertPastedBlocks(StickyNoteContent.BlockData[] pasted, bool focusTable = false)
     {
         var scratch = new FlowDocument();
         StickyNoteContent.Write(scratch.Blocks, pasted, Check);
+        ScaleIn(scratch.Blocks);
         var created = scratch.Blocks.ToList();
+        if (created.Count == 0) return;
         scratch.Blocks.Clear();
         editor.BeginChange();
         try
         {
             editor.Selection.Text = "";
-            var current = editor.CaretPosition.Paragraph;
-            if (current is null)
+            var pointer = editor.CaretPosition;
+            var after = pointer.Paragraph;
+            if (after is null)
             {
-                foreach (var block in created) editor.Document.Blocks.Add(block);
-                editor.Document.Blocks.Add(new Paragraph());
+                after = new Paragraph();
+                editor.Document.Blocks.Add(after);
             }
-            else if (current.Inlines.Count == 0)
-            {
-                foreach (var block in created) current.SiblingBlocks.InsertBefore(current, block);
-            }
-            else
-            {
-                Block after = current;
-                foreach (var block in created) { current.SiblingBlocks.InsertAfter(after, block); after = block; }
-                if (after.NextBlock is not Paragraph) current.SiblingBlocks.InsertAfter(after, new Paragraph());
-            }
-            if (created[^1].NextBlock is Paragraph next) editor.CaretPosition = next.ContentStart;
+            else if (pointer.CompareTo(after.ContentStart.GetInsertionPosition(LogicalDirection.Forward)) > 0)
+                after = pointer.InsertParagraphBreak().Paragraph!;
+            foreach (var block in created) after.SiblingBlocks.InsertBefore(after, block);
+            if (focusTable && created[0] is Table table) FocusCell(table, 0, 0);
+            else editor.CaretPosition = after.ContentStart;
         }
         finally { editor.EndChange(); }
-        ScaleBlocks();
     }
 
-    // Tables and code are set a little smaller than body text, but follow the note's font size.
-    private void ScaleBlocks()
+    // Scale new blocks before attaching them to the editor so paste is a single undo step.
+    private void ScaleBlocks() => ScaleIn(editor.Document.Blocks);
+
+    private void ScaleIn(BlockCollection blocks)
     {
-        void Visit(BlockCollection blocks)
+        foreach (var block in blocks)
         {
-            foreach (var block in blocks)
+            switch (block)
             {
-                switch (block)
-                {
-                    case Table table: table.FontSize = noteFontSize * .9; break;
-                    case Paragraph paragraph when StickyNoteContent.IsMono(NoteTextGrid.OriginalFontFamily(paragraph)):
-                        paragraph.FontSize = noteFontSize * .87; break;
-                    case List list: foreach (var item in list.ListItems) Visit(item.Blocks); break;
-                    case Section section: Visit(section.Blocks); break;
-                }
+                case Table table: table.FontSize = noteFontSize * .9; break;
+                case Paragraph paragraph when StickyNoteContent.IsMono(NoteTextGrid.OriginalFontFamily(paragraph)):
+                    paragraph.FontSize = noteFontSize * .87; break;
+                case List list: foreach (var item in list.ListItems) ScaleIn(item.Blocks); break;
+                case Section section: ScaleIn(section.Blocks); break;
             }
         }
-        Visit(editor.Document.Blocks);
     }
 
     private void EditorKey(object sender, KeyEventArgs e)
     {
+        if (HandleTableKey(e.Key, Keyboard.Modifiers)) { e.Handled = true; return; }
         if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && editor.Selection.IsEmpty &&
-            editor.CaretPosition.Paragraph is { Inlines.FirstInline: InlineUIContainer { Child: CheckBox } first } paragraph)
+            editor.CaretPosition.Paragraph is { Inlines.FirstInline: InlineUIContainer first } paragraph && StickyNoteContent.CheckIn(first) is not null)
         {
             e.Handled = true;
             if (string.IsNullOrWhiteSpace(new TextRange(first.ElementEnd, paragraph.ContentEnd).Text))
@@ -203,14 +224,15 @@ internal sealed partial class StickyNoteWindow
                     paragraphs.Add(paragraph);
             }
         }
-        if (paragraphs.All(paragraph => paragraph.Inlines.FirstInline is InlineUIContainer { Child: CheckBox }))
+        static bool HasCheck(Paragraph p) => p.Inlines.FirstInline is InlineUIContainer marker && StickyNoteContent.CheckIn(marker) is not null;
+        if (paragraphs.All(HasCheck))
         {
             foreach (var paragraph in paragraphs) paragraph.Inlines.Remove(paragraph.Inlines.FirstInline!);
             return;
         }
         foreach (var paragraph in paragraphs)
         {
-            if (paragraph.Inlines.FirstInline is InlineUIContainer { Child: CheckBox }) continue;
+            if (HasCheck(paragraph)) continue;
             var marker = InsertCheck(paragraph);
             if (editor.Selection.IsEmpty) editor.CaretPosition = marker.ElementEnd.GetInsertionPosition(LogicalDirection.Forward);
         }
@@ -218,7 +240,9 @@ internal sealed partial class StickyNoteWindow
 
     private InlineUIContainer InsertCheck(Paragraph paragraph)
     {
-        var marker = new InlineUIContainer(Check(false), paragraph.ContentStart) { BaselineAlignment = BaselineAlignment.TextBottom };
+        var marker = StickyNoteContent.CheckInline(Check(false));
+        if (paragraph.Inlines.FirstInline is { } first) paragraph.Inlines.InsertBefore(first, marker);
+        else paragraph.Inlines.Add(marker);
         return marker;
     }
 
@@ -256,9 +280,24 @@ internal sealed partial class StickyNoteWindow
         focus.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(2), "Box"));
         template.Triggers.Add(focus);
         check.Template = template;
-        check.Checked += (_, _) => Changed();
-        check.Unchecked += (_, _) => Changed();
+        ConnectCheck(check);
         return check;
+    }
+
+    private void ConnectCheck(CheckBox check)
+    {
+        check.Checked -= CheckChanged;
+        check.Unchecked -= CheckChanged;
+        check.Checked += CheckChanged;
+        check.Unchecked += CheckChanged;
+    }
+
+    private void CheckChanged(object sender, RoutedEventArgs args)
+    {
+        var check = (CheckBox)sender;
+        var marker = check.Parent is Grid host ? host.Parent as InlineUIContainer : check.Parent as InlineUIContainer;
+        if (marker is not null) marker.Tag = check.IsChecked == true;
+        Changed();
     }
 
     private void Strike()
@@ -320,7 +359,7 @@ internal sealed partial class StickyNoteWindow
     private static Button Button(object symbol, string title, Action click, double width = 43, bool header = false)
     {
         if (header && symbol is System.Windows.Shapes.Path icon) icon.Width = icon.Height = 12;
-        var button = new Button { Content = symbol, Width = width, Height = header ? 25 : width >= 80 ? 26 : 27, Padding = new Thickness(0),
+        var button = new Button { Content = symbol, Width = width, MinHeight = 24, Height = header ? 25 : width >= 80 ? 26 : 27, Padding = new Thickness(0),
             FontSize = symbol is string { Length: 1 } ? 16 : 12.5, Cursor = Cursors.Hand, ToolTip = title };
         AutomationProperties.SetName(button, title);
         button.UseTheme(Control.ForegroundProperty, "Ink");
@@ -342,7 +381,7 @@ internal sealed partial class StickyNoteWindow
             template.Triggers.Add(highlight);
         }
         var focused = new Trigger { Property = IsKeyboardFocusedProperty, Value = true };
-        focused.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("ThemeAccent"), "Fill"));
+        focused.Setters.Add(new Setter(Border.BorderBrushProperty, new DynamicResourceExtension("ThemeFocus"), "Fill"));
         template.Triggers.Add(focused);
         var pressed = new Trigger { Property = ButtonBase.IsPressedProperty, Value = true };
         pressed.Setters.Add(new Setter(OpacityProperty, .65, "Fill"));

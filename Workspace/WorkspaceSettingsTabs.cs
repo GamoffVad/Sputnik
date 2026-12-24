@@ -39,7 +39,10 @@ public partial class MainWindow
             return;
         }
         SettingsTabs.Last = current;
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(6, 4, 6, 0) };
+        // Reserve only the active label. The six remaining glyphs share the
+        // available width, including on 300-DIP panels with display scaling.
+        var strip = new Grid { Margin = new Thickness(7, 1, 7, 4), MaxWidth = 520 };
+        AutomationProperties.SetName(strip, "Разделы настроек");
         foreach (var (id, title, icon) in SettingsTabs.All)
         {
             bool selected = id == current;
@@ -59,19 +62,37 @@ public partial class MainWindow
                 label.UseTheme(TextBlock.ForegroundProperty, "Ink");
                 content.Children.Add(label);
             }
-            var button = new Button { Content = content, Background = Brushes.Transparent, BorderThickness = new Thickness(0),
-                Padding = new Thickness(9, 6, 9, 6), ToolTip = title, MinHeight = 0 };
+            var button = new Button { Content = content, Background = Brushes.Transparent, BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Transparent, Padding = new Thickness(selected ? 8 : 2, 0, selected ? 8 : 2, 0),
+                ToolTip = title, MinHeight = 28, Margin = new Thickness(1,0,1,0) };
+            if (selected) button.UseTheme(Control.BackgroundProperty, "Selected");
+            else
+            {
+                button.MouseEnter += (_, _) => button.UseTheme(Control.BackgroundProperty, "Hover");
+                button.MouseLeave += (_, _) => button.Background = Brushes.Transparent;
+            }
             AutomationProperties.SetName(button, title);
+            AutomationProperties.SetItemStatus(button, selected ? "Текущий раздел" : "");
             string target = id;
             button.Click += (_, _) => { if (target != section) OpenSection(target); };
-            var underline = new Border { Child = button, BorderThickness = new Thickness(0, 0, 0, 2), Margin = new Thickness(0, 0, 2, 0) };
-            if (selected) underline.UseTheme(Border.BorderBrushProperty, "Accent");
-            else underline.BorderBrush = Brushes.Transparent;
-            strip.Children.Add(underline);
+            int column = strip.ColumnDefinitions.Count;
+            strip.ColumnDefinitions.Add(new ColumnDefinition { Width = selected ? GridLength.Auto : new GridLength(1, GridUnitType.Star) });
+            Grid.SetColumn(button, column);
+            strip.Children.Add(button);
+            if (selected)
+            {
+                var line = new Border { Width = 18, Height = 2, VerticalAlignment = VerticalAlignment.Bottom,
+                    CornerRadius = new CornerRadius(1), IsHitTestVisible = false };
+                line.UseTheme(Border.BackgroundProperty, "Link");
+                Grid.SetColumn(line, column);
+                strip.Children.Add(line);
+            }
         }
-        var line = new Border { Child = strip, BorderThickness = new Thickness(0, 0, 0, 1) };
-        line.UseTheme(Border.BorderBrushProperty, "Line");
-        TabHost.Content = line;
+        var tabs = new Border { Child = strip, BorderThickness = new Thickness(0, 0, 0, 1) };
+        tabs.UseTheme(Border.BorderBrushProperty, "Stroke");
+        tabs.UseTheme(Border.BackgroundProperty, "Header");
+        TabHost.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        TabHost.Content = tabs;
         TabHost.Visibility = Visibility.Visible;
     }
 }

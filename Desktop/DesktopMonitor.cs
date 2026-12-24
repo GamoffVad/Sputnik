@@ -13,7 +13,7 @@ internal static class DesktopMonitor
     internal static IntPtr Nearest(Bounds bounds) => MonitorFromRect(ref bounds, 2);
     internal static bool TryWorkArea(IntPtr monitor, out Bounds work)
     {
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        var info = new MonitorInfo { Size = Marshal.SizeOf(typeof(MonitorInfo)) };
         bool found = monitor != IntPtr.Zero && GetMonitorInfo(monitor, ref info);
         work = info.Work;
         return found;

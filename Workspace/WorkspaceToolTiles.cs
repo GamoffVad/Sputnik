@@ -28,22 +28,29 @@ internal sealed partial class ToolsScreen
     private void ShowToolTiles()
     {
         var page = PageFields("Инструменты", titleSize: 20);
-        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-3, 4, -3, 0) };
+        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-3, 0, -3, 0) };
+        grid.SizeChanged += (_, e) =>
+        {
+            // Leave room for the full Russian names at the narrowest size.
+            if (e.NewSize.Width < 324) grid.Columns = 2;
+            else if (e.NewSize.Width > 340) grid.Columns = 3;
+        };
         foreach (var tool in ToolPages)
         {
             var (icon, tint) = ToolLooks.TryGetValue(tool.Id, out var look) ? look : ("M3 3H13V13H3Z", "#A8B7EF");
             var color = (Color)ColorConverter.ConvertFromString(tint);
+            var surface = ((SolidColorBrush)Application.Current.Resources["ThemeSurface"]).Color;
             var glyph = new Path
             {
                 Data = Geometry.Parse(icon), Width = 18, Height = 18, Stretch = Stretch.Uniform, StrokeThickness = 1.5,
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round,
-                Stroke = new SolidColorBrush(color),
+                Stroke = new SolidColorBrush(ThemePalette.Readable(color, surface)),
             };
             var badge = new Border
             {
-                Width = 38, Height = 38, CornerRadius = new CornerRadius(12), Child = glyph,
-                Background = new SolidColorBrush(Color.FromArgb(0x33, color.R, color.G, color.B)),
-                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 7),
+                Width = 32, Height = 32, CornerRadius = new CornerRadius(9), Child = glyph,
+                Background = new SolidColorBrush(Color.FromArgb(0x28, color.R, color.G, color.B)),
+                HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 5),
             };
             glyph.HorizontalAlignment = HorizontalAlignment.Center;
             glyph.VerticalAlignment = VerticalAlignment.Center;
@@ -54,7 +61,7 @@ internal sealed partial class ToolsScreen
             var content = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             content.Children.Add(badge);
             content.Children.Add(label);
-            var tile = new Button { Content = content, Margin = new Thickness(3), Height = 96, Padding = new Thickness(4, 6, 4, 6),
+            var tile = new Button { Content = content, Margin = new Thickness(3), MinHeight = 84, Padding = new Thickness(3, 5, 3, 5),
                 ToolTip = tool.Detail, BorderThickness = new Thickness(1) };
             tile.UseTheme(Control.BackgroundProperty, "Field");
             AutomationProperties.SetName(tile, tool.Title);

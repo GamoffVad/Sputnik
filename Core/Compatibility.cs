@@ -10,7 +10,7 @@ namespace Sputnik;
 
 internal static class Compatibility
 {
-#if NET461 || NET462
+#if NET40 || NET461 || NET462
     internal static IEnumerable<T> Append<T>(this IEnumerable<T> items, T last)
     {
         foreach (var item in items) yield return item;
@@ -24,7 +24,7 @@ internal static class Compatibility
 
     internal static void SetLiveRegion(DependencyObject target, bool assertive = false)
     {
-#if NET461 || NET462
+#if NET40 || NET461 || NET462
         if (LiveSetting is { } property)
             target.SetValue(property, Enum.Parse(property.PropertyType, assertive ? "Assertive" : "Polite"));
 #else
@@ -34,7 +34,7 @@ internal static class Compatibility
 
     internal static (double DpiScaleX, double DpiScaleY) GetDpi(Visual visual)
     {
-#if NET461
+#if NET40 || NET461
         var transform = PresentationSource.FromVisual(visual)?.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
         return (transform.M11, transform.M22);
 #else

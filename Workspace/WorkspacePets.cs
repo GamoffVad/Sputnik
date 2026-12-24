@@ -43,18 +43,22 @@ internal sealed class PetsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         var select = new ComboBox { ItemsSource = pets.Select(pet => Value(pet, "name")).ToArray() };
         AutomationProperties.SetName(select, "Активный питомец");
         select.SelectedIndex = Math.Max(0, Array.FindIndex(pets, pet => Value(pet, "id") == Value(workspace, "active", "klyaksa")));
-        var image = new Image { Width = 116, Height = 138, Stretch = Stretch.Uniform };
+        var image = new Image { Width = 90, Height = 96, Stretch = Stretch.Uniform };
         AutomationProperties.SetName(image, "Предпросмотр выбранного питомца");
         RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
         var name = Text("", size: 18); name.FontWeight = FontWeights.SemiBold;
         var details = Text("", "Muted", 12); details.Margin = new Thickness(0, 5, 0, 0);
-        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
+        var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
         labels.Children.Add(name); labels.Children.Add(details);
-        var hero = new Grid { Margin = new Thickness(0, 0, 0, 12) };
-        hero.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(126) });
+        var hero = new Grid();
+        hero.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(96) });
         hero.ColumnDefinitions.Add(new ColumnDefinition());
         hero.Children.Add(image); Grid.SetColumn(labels, 1); hero.Children.Add(labels);
-        page.Children.Add(hero);
+        var preview = new Border { Child = hero, Padding = new Thickness(6, 4, 8, 4), Margin = new Thickness(0, 0, 0, 7),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(7) };
+        preview.UseTheme(Border.BackgroundProperty, "Field");
+        preview.UseTheme(Border.BorderBrushProperty, "Stroke");
+        page.Children.Add(preview);
         Field(page, "Выбрать питомца", select);
         var useTheme = new CheckBox { Content = "Палитра питомца", IsChecked = workspace["themed"]?.GetValue<bool>() != false,
             Margin = new Thickness(0, 4, 0, 4) };
@@ -67,7 +71,7 @@ internal sealed class PetsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
             swatch.UseTheme(Border.BorderBrushProperty, "Line");
             swatches.Add(swatch); palette.Children.Add(swatch);
         }
-        var paletteRow = new DockPanel { Margin = new Thickness(0, 4, 0, 10) };
+        var paletteRow = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(palette, Dock.Right); paletteRow.Children.Add(palette); paletteRow.Children.Add(useTheme);
         page.Children.Add(paletteRow);
         var status = Status(11); page.Children.Add(status);

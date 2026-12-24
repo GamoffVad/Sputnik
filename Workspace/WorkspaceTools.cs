@@ -140,9 +140,24 @@ internal sealed partial class ToolsScreen(IWorkspaceHost host) : ToolScreen(host
         var picker = new DatePicker { SelectedDate = calendarDay, FirstDayOfWeek = DayOfWeek.Monday, Language = System.Windows.Markup.XmlLanguage.GetLanguage("ru-RU") };
         AutomationProperties.SetName(picker, "Дата календаря");
         picker.SelectedDateChanged += (_, _) => { if (picker.SelectedDate is { } day) { calendarDay = day; ShowPersonalCalendar(); } };
-        page.Children.Add(picker);
-        page.Children.Add(Actions(Button("Сегодня", () => { calendarDay = DateTime.Today; calendarMode = "day"; ShowPersonalCalendar(); }),
-            Button("Неделя", () => { calendarMode = "week"; ShowPersonalCalendar(); }), Button("Месяц", () => { calendarMode = "month"; ShowPersonalCalendar(); })));
+        var date = new DockPanel();
+        var today = Button("Сегодня", () => { calendarDay = DateTime.Today; calendarMode = "day"; ShowPersonalCalendar(); });
+        today.Margin = new Thickness(6, 0, 0, 0);
+        DockPanel.SetDock(today, Dock.Right);
+        date.Children.Add(today);
+        date.Children.Add(picker);
+        page.Children.Add(date);
+        var periods = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        foreach (var (id, caption) in new[] { ("day", "День"), ("week", "Неделя"), ("month", "Месяц") })
+        {
+            var option = new RadioButton { Content = caption, IsChecked = calendarMode == id, GroupName = "calendarPeriod" };
+            option.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
+            option.Checked += (_, _) => { calendarMode = id; ShowPersonalCalendar(); };
+            periods.Children.Add(option);
+        }
+        var strip = new Border { Child = periods, Padding = new Thickness(3), CornerRadius = new CornerRadius(7), Margin = new Thickness(0, 6, 0, 4) };
+        strip.UseTheme(Border.BackgroundProperty, "Field");
+        page.Children.Add(strip);
         DateTime start = calendarMode == "month" ? new DateTime(calendarDay.Year, calendarDay.Month, 1) : calendarMode == "week" ? calendarDay.AddDays(-((int)calendarDay.DayOfWeek + 6) % 7) : calendarDay;
         int count = calendarMode == "month" ? DateTime.DaysInMonth(start.Year, start.Month) : calendarMode == "week" ? 7 : 1;
         var reminders = (WorkspaceData()["reminders"] as JsonArray ?? new()).OfType<JsonObject>().Where(item => !ReminderScheduler.IsDone(item)).ToArray();
@@ -153,12 +168,15 @@ internal sealed partial class ToolsScreen(IWorkspaceHost host) : ToolScreen(host
             var due = reminders.Where(item => ReminderScheduler.AsLocalTime(ReminderScheduler.Due(item))?.Date == day.Date).OrderBy(ReminderScheduler.Due).ToArray();
             var annual = dates.Where(item => item.InYear(day.Year) == day.Date).ToArray();
             if (due.Length + annual.Length == 0 && count > 1) continue;
-            page.Children.Add(Text(day.ToString("dddd, dd MMMM", CultureInfo.GetCultureInfo("ru-RU")), "Accent", 13));
+            var label = Text(day.ToString("dddd, dd MMMM", CultureInfo.GetCultureInfo("ru-RU")), "Link", 13);
+            label.FontWeight = FontWeights.SemiBold;
+            label.Margin = new Thickness(0, 5, 0, 4);
+            page.Children.Add(label);
             foreach (var item in due) Entry(page, Value(item, "title"), ReminderScheduler.AsLocalTime(ReminderScheduler.Due(item))?.ToString("HH:mm") ?? "", Button("Открыть", () => Host.Screen<RemindersScreen>().EditReminder(item)));
             foreach (var item in annual) Entry(page, item.Name, item.Kind == "birthday" ? "День рождения" : "Памятная дата", Button("Открыть", () => EditPersonalDate(item)));
             total += due.Length + annual.Length;
         }
-        if (total == 0) page.Children.Add(Text("На выбранный период событий нет.", "Muted"));
+        if (total == 0) page.Children.Add(new Border { Child = Text("На выбранный период событий нет.", "Muted", 13), Margin = new Thickness(0, 0, 0, 8) });
         page.Children.Add(Button("Добавить напоминание", () => Host.Screen<RemindersScreen>().EditReminder(new JsonObject { ["due"] = new DateTimeOffset(calendarDay.AddHours(9)).ToUnixTimeMilliseconds() })));
     }
     private void ShowNotificationSettings()
@@ -170,13 +188,34 @@ internal sealed partial class ToolsScreen(IWorkspaceHost host) : ToolScreen(host
         var schedule = new CheckBox { Content = "Тихие часы по расписанию", IsChecked = settings["schedule"]?.GetValue<bool>() == true };
         var start = new TimePicker { Value = TimeSpan.FromMinutes(settings["start"]?.GetValue<int>() ?? 1320) };
         var end = new TimePicker { Value = TimeSpan.FromMinutes(settings["end"]?.GetValue<int>() ?? 540) };
-        page.Children.Add(Text(NotificationSettings.IsQuiet(DataDirectory, DateTimeOffset.Now) ? "Уведомления отложены до окончания тихих часов." : "Уведомления включены.", "Muted"));
+        foreach (var toggle in new[] { manual, sound, schedule })
+        {
+            toggle.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
+            toggle.MinHeight = 36;
+            toggle.Margin = new Thickness(0, 0, 0, 5);
+        }
+        var summary = Text(NotificationSettings.IsQuiet(DataDirectory, DateTimeOffset.Now) ? "Уведомления отложены до окончания тихих часов." : "Уведомления включены.", "Muted", 12);
+        summary.Margin = new Thickness(0, 0, 0, 6);
+        page.Children.Add(summary);
         page.Children.Add(manual); Field(page, "Продолжительность", duration); page.Children.Add(sound); page.Children.Add(schedule);
         Row(page, Labeled("С", start), Labeled("До", end));
         var labels = new[] { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
-        var days = Enumerable.Range(0, 7).Select(i => new CheckBox { Content = labels[i], IsChecked = (settings["days"] as JsonArray)?.Any(v => v!.GetValue<int>() == i) ?? true, Margin = new Thickness(0, 0, 9, 4) }).ToArray();
-        page.Children.Add(Actions(days.Cast<UIElement>().ToArray()));
-        page.Children.Add(Text("Для ночного интервала день относится ко времени его начала. Отложенные напоминания появятся после тихих часов.", "Muted", 12));
+        var days = Enumerable.Range(0, 7).Select(i => new CheckBox { Content = labels[i], IsChecked = (settings["days"] as JsonArray)?.Any(v => v!.GetValue<int>() == i) ?? true,
+            Padding = new Thickness(1, 4, 1, 4), Margin = new Thickness(1, 0, 1, 0) }).ToArray();
+        var week = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Margin = new Thickness(0, 2, 0, 5) };
+        // Monday first in the UI. Keep DayOfWeek's Sunday-first storage order.
+        foreach (int i in new[] { 1, 2, 3, 4, 5, 6, 0 })
+        {
+            days[i].SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
+            var name = CultureInfo.GetCultureInfo("ru-RU").DateTimeFormat.GetDayName((DayOfWeek)i);
+            days[i].ToolTip = name;
+            AutomationProperties.SetName(days[i], name);
+            week.Children.Add(days[i]);
+        }
+        page.Children.Add(week);
+        var hint = Text("Выберите дни начала тихих часов. Напоминания появятся после их окончания.", "Muted", 12);
+        hint.Margin = new Thickness(0, 0, 0, 6);
+        page.Children.Add(hint);
         var status = Status(); page.Children.Add(status);
         page.Children.Add(Button("Сохранить", () =>
         {

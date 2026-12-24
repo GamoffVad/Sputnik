@@ -109,6 +109,7 @@ internal sealed partial class StickyNoteWindow
         clipboardHost.SetResourceReference(StyleProperty, "SputnikMenuRowHost");
         menu.Items.Add(clipboardHost);
         menu.Items.Add(Divider());
+        menu.Items.Add(TableMenuItem());
 
         // Share: the selected text only, or the whole note when nothing is selected.
         var message = CurrentShareMessage();

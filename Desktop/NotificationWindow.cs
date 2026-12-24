@@ -26,39 +26,36 @@ internal sealed class NotificationWindow : Window
         this.UseTheme(FontFamilyProperty, "Font");
         this.UseTheme(ForegroundProperty, "Ink");
 
-        var body = new StackPanel { Margin = new Thickness(13, 9, 13, 12) };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 7) };
-        var close = WorkspaceUi.IconButton("Закрыть уведомление (Esc)", "M4 4 L12 12 M12 4 L4 12");
-        close.Width = close.Height = 28;
-        close.Padding = new Thickness(0);
-        close.Background = Brushes.Transparent;
-        close.Margin = new Thickness(8, 0, 0, 0);
-        close.UseTheme(ForegroundProperty, "Muted");
-        if (close.Content is FrameworkElement closeIcon) closeIcon.Width = closeIcon.Height = 12;
+        var body = new StackPanel { Margin = new Thickness(12, 8, 12, 12) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, -6, 6) };
+        var close = WorkspaceUi.CloseButton("Закрыть уведомление (Esc)");
         DockPanel.SetDock(close, Dock.Right);
         header.Children.Add(close);
         var bell = new Path
         {
             Data = Geometry.Parse("M3 11 L4.5 9 V6 A3.5 3.5 0 0 1 11.5 6 V9 L13 11 Z M6.5 13 A1.5 1.5 0 0 0 9.5 13"),
-            Width = 16, Height = 16, Stretch = Stretch.Uniform, StrokeThickness = 1.5,
+            Width = 14, Height = 14, Stretch = Stretch.Uniform, StrokeThickness = 1.5,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
-            StrokeLineJoin = PenLineJoin.Round, Margin = new Thickness(0, 0, 8, 0),
+            StrokeLineJoin = PenLineJoin.Round,
             VerticalAlignment = VerticalAlignment.Center
         };
-        bell.UseTheme(Shape.StrokeProperty, "Accent");
+        bell.UseTheme(Shape.StrokeProperty, "Link");
         if (SystemParameters.ClientAreaAnimation)
         {
-            // The bell gently rings (swings) while the notice is open.
+            // A single short cue, even for notifications that stay open.
             var swing = new RotateTransform();
             bell.RenderTransformOrigin = new Point(.5, .1);
             bell.RenderTransform = swing;
-            var ring = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
-            foreach (var (ms, value) in new[] { (0, 0d), (120, 16d), (280, -14d), (440, 10d), (600, -6d), (760, 0d), (2200, 0d) })
+            var ring = new DoubleAnimationUsingKeyFrames();
+            foreach (var (ms, value) in new[] { (0, 0d), (120, 16d), (280, -14d), (440, 10d), (600, -6d), (760, 0d) })
                 ring.KeyFrames.Add(new LinearDoubleKeyFrame(value, TimeSpan.FromMilliseconds(ms)));
             swing.BeginAnimation(RotateTransform.AngleProperty, ring);
         }
-        DockPanel.SetDock(bell, Dock.Left);
-        header.Children.Add(bell);
+        var badge = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12),
+            Child = bell, Margin = new Thickness(0, 0, 7, 0) };
+        badge.UseTheme(Border.BackgroundProperty, "Selected");
+        DockPanel.SetDock(badge, Dock.Left);
+        header.Children.Add(badge);
         var label = new TextBlock { Text = heading, FontSize = 12, FontWeight = FontWeights.SemiBold,
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         label.UseTheme(TextBlock.ForegroundProperty, "Muted");
@@ -66,14 +63,14 @@ internal sealed class NotificationWindow : Window
         body.Children.Add(header);
 
         var content = new StackPanel();
-        var text = new TextBlock { Text = message, FontSize = 18, FontWeight = FontWeights.SemiBold,
-            TextWrapping = TextWrapping.Wrap, LineHeight = 25 };
+        var text = new TextBlock { Text = message, FontSize = 17, FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap, LineHeight = 23 };
         text.UseTheme(TextBlock.ForegroundProperty, "Ink");
         content.Children.Add(text);
         if (!string.IsNullOrWhiteSpace(detail))
         {
             var subtitle = new TextBlock { Text = detail, FontSize = 12, TextWrapping = TextWrapping.Wrap,
-                MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 7, 0, 0) };
+                MaxHeight = 52, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0) };
             subtitle.UseTheme(TextBlock.ForegroundProperty, "Muted");
             content.Children.Add(subtitle);
             if (dueTime is { } due)
@@ -106,9 +103,10 @@ internal sealed class NotificationWindow : Window
         }
         if (open is not null)
         {
-            var link = new Button { Content = openLabel, Background = Brushes.Transparent,
-                HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(0, 5, 4, 5),
-                Margin = new Thickness(0, 6, 0, 0) };
+            var link = new Button { Content = openLabel, Width = double.NaN, MaxWidth = Width - 32,
+                HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(5, 1, 5, 1),
+                Margin = new Thickness(-5, 3, 0, 0) };
+            link.SetResourceReference(StyleProperty, "SputnikIconButton");
             link.UseTheme(ForegroundProperty, "Accent");
             link.Click += (_, _) => Run(open, false);
             content.Children.Add(link);
@@ -140,15 +138,9 @@ internal sealed class NotificationWindow : Window
         Grid.SetColumn(later, 1);
         actions.Children.Add(later);
         body.Children.Add(actions);
-        var stripe = new Border { Height = 4 };
-        stripe.UseTheme(Border.BackgroundProperty, "Accent");
-        var layout = new DockPanel();
-        DockPanel.SetDock(stripe, Dock.Top);
-        layout.Children.Add(stripe);
-        layout.Children.Add(body);
-        var frame = new Border { Child = layout, BorderThickness = new Thickness(1) };
+        var frame = new Border { Child = body, BorderThickness = new Thickness(1) };
         frame.UseTheme(Border.BackgroundProperty, "Surface");
-        frame.UseTheme(Border.BorderBrushProperty, "Line");
+        frame.UseTheme(Border.BorderBrushProperty, "Edge");
         Content = frame;
         RoundedWindow.Apply(this, frame);
         close.Click += (_, _) => Run(() => act("dismiss"), true);

@@ -13,7 +13,11 @@ internal sealed record ModelCatalog(string[] Models, string? Url);
 internal static class ModelClient
 {
     internal static HttpClient CreateHttpClient() =>
+#if NET40
+        new(new LegacyHttpHandler()) { Timeout = TimeSpan.FromSeconds(60) };
+#else
         new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
+#endif
 
     internal static Uri HttpUri(string address)
     {

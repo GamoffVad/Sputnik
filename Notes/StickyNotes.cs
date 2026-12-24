@@ -6,6 +6,8 @@ using System.Windows.Threading;
 
 namespace Sputnik;
 
+internal enum NoteMode { Hidden, Visible, AboveWindows }
+
 internal sealed class StickyNotes(string directory, Action<Window> position, Action settings)
 {
     internal sealed record Note(string Id, StickyNoteContent.BlockData[] Content, double? Left = null, double? Top = null,
@@ -16,15 +18,19 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
     private readonly Dictionary<string, Action> placements = [];
     private readonly NoteSharing sharing = new(directory);
     internal event Action? Changed;
+    internal event Action? ModeChanged;
     internal event Action<string>? Deleted;
     internal Action<string>? Remind;
     internal Note[] All => notes.ToArray();
     internal static string Text(Note note) => string.Join("\n", Lines(note.Content));
-    private static IEnumerable<string> Lines(IEnumerable<StickyNoteContent.BlockData> blocks)
+    internal static IEnumerable<string> Lines(IEnumerable<StickyNoteContent.BlockData> blocks)
     {
         foreach (var block in blocks)
         {
-            if (block.Inlines is { } inlines) yield return string.Concat(inlines.Select(item => item.Text ?? (item.Kind == "check" ? item.Checked ? "[x] " : "[ ] " : item.Kind == "image" ? "[Изображение]" : "")));
+            if (block.Inlines is { } inlines) yield return string.Concat(inlines.Select(item => item.Text ?? (item.Kind switch
+            {
+                "line" => "\n", "check" => item.Checked ? "[x] " : "[ ] ", "image" => "[Изображение]", _ => ""
+            })));
             if (block.Kind == "table" && block.Items is { } cells && block.Columns > 0)
                 for (int start = 0; start < cells.Length; start += block.Columns)
                     yield return string.Join(" | ", cells.Skip(start).Take(block.Columns).Select(cell => string.Join(" ", Lines(cell))));
@@ -44,7 +50,9 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         notes.Add(note); Save(); Open(note); return note.Id;
     }
 
+    private bool aboveWindows;
     public bool IsVisible => windows.Values.Any(window => window.IsVisible);
+    internal NoteMode Mode => !IsVisible ? NoteMode.Hidden : aboveWindows ? NoteMode.AboveWindows : NoteMode.Visible;
     internal void Flush()
     {
         foreach (var window in windows.Values.ToArray()) window.Flush();
@@ -89,11 +97,26 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
 
     public void Toggle()
     {
-        if (IsVisible)
+        switch (Mode)
         {
-            foreach (var window in windows.Values) window.Hide();
+            case NoteMode.Hidden:
+                Show();
+                break;
+            case NoteMode.Visible:
+                ShowAboveWindows();
+                break;
+            case NoteMode.AboveWindows:
+                foreach (var window in windows.Values.ToArray()) window.Hide();
+                break;
         }
-        else Show();
+    }
+
+    internal void ShowAboveWindows()
+    {
+        if (!IsVisible) return;
+        aboveWindows = true;
+        foreach (var window in windows.Values.Where(w => w.IsVisible)) window.SetGroupTopmost(true);
+        ModeChanged?.Invoke();
     }
 
     public void Show()
@@ -118,8 +141,12 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
     {
         if (windows.TryGetValue(note.Id, out var existing))
         {
-            if (!existing.IsVisible) existing.Show();
-            existing.Activate();
+            if (!existing.IsVisible)
+            {
+                existing.SetGroupTopmost(aboveWindows);
+                existing.Show();
+            }
+            if (existing.ShowActivated) existing.Activate();
             return;
         }
         var window = new StickyNoteWindow(note.Content, Create, content =>
@@ -200,18 +227,29 @@ internal sealed class StickyNotes(string directory, Action<Window> position, Act
         }
         window.LocationChanged += (_, _) => ScheduleSave();
         window.SizeChanged += (_, _) => ScheduleSave();
-        window.IsVisibleChanged += (_, _) => { if (!window.IsVisible) PersistPosition(); };
+        window.IsVisibleChanged += (_, _) =>
+        {
+            if (!window.IsVisible)
+            {
+                window.SetGroupTopmost(false);
+                if (!IsVisible) aboveWindows = false;
+                PersistPosition();
+            }
+            ModeChanged?.Invoke();
+        };
         savePosition.StopOnClosed(window);
         window.Closed += (_, _) =>
         {
             PersistPosition();
             windows.Remove(note.Id);
             placements.Remove(note.Id);
-            (Application.Current as App)?.RefreshNotesCheck();
+            if (!IsVisible) aboveWindows = false;
+            ModeChanged?.Invoke();
         };
+        window.SetGroupTopmost(aboveWindows);
         window.Show();
         PersistPosition();
-        window.Activate();
+        if (window.ShowActivated) window.Activate();
     }
 
     private void Delete(string id)

@@ -187,12 +187,13 @@ internal sealed class ModelScreen(IWorkspaceHost host) : WorkspaceScreen(host)
             }
             catch (Exception error) { status.Text = error.Message; }
         };
-        fields.Children.Add(Actions(AsyncIconButton("Проверить подключение", "M1 8H4L6 3L9 13L11 8H15", async () =>
+        var testButton = AsyncIconButton("Проверить подключение", "M1 8H4L6 3L9 13L11 8H15", async () =>
         {
             status.Text = "Проверяю подключение…";
             try { status.Text = await Send(Draft(), new JsonArray(new JsonObject { ["role"] = "user", ["content"] = "Ответь одним словом: OK." }), true); }
             catch (Exception error) { status.Text = error.Message; }
-        }), saveButton));
+        });
+        fields.Children.Add(Actions(WorkspaceUi.WithCaption(testButton, "Проверить"), WorkspaceUi.WithCaption(saveButton, "Сохранить")));
         fields.Children.Add(status);
     }
 }

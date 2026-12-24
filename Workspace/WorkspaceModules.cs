@@ -24,23 +24,18 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         var github = GitHubSettings.From(config);
         var data = FeatureFiles.Object(DataDirectory, "sync-status.json");
 
-        void Heading(string text)
-        {
-            var title = Text(text, size: 14);
-            title.FontWeight = FontWeights.SemiBold;
-            title.Margin = new Thickness(0, 12, 0, 5);
-            page.Children.Add(title);
-        }
         void Refit() => Host.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() => FitHeight(page)));
         void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         void Notify(string text, bool failed) => MessageBox.Show(Host.Owner, text, "Спутник", MessageBoxButton.OK, failed ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
         // Compact status card: title + switch on the first line, status + sync button on the second.
-        var enabled = new CheckBox { Content = "Включена", IsChecked = config["enabled"]?.GetValue<bool>() == true, VerticalAlignment = VerticalAlignment.Center };
+        var enabled = new CheckBox { IsChecked = config["enabled"]?.GetValue<bool>() == true, MinHeight = 36 };
+        AutomationProperties.SetName(enabled, "Автоматическая синхронизация");
         enabled.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
         var headline = Text("", size: 13);
         headline.FontWeight = FontWeights.SemiBold;
         headline.VerticalAlignment = VerticalAlignment.Center;
+        enabled.Content = headline;
         var status = Status();
         status.TextWrapping = TextWrapping.Wrap;
         status.VerticalAlignment = VerticalAlignment.Center;
@@ -65,28 +60,29 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         };
         var help = new Button
         {
-            Content = "?", Width = 22, Height = 22, Padding = new Thickness(0), FontWeight = FontWeights.SemiBold,
-            ToolTip = new ToolTip { Content = helpTip }, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center
+            Content = "?", Width = 26, Height = 26, MinHeight = 26, Padding = new Thickness(0), FontWeight = FontWeights.SemiBold,
+            ToolTip = new ToolTip { Content = helpTip }, Margin = new Thickness(0, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center
         };
         System.Windows.Controls.ToolTipService.SetInitialShowDelay(help, 100);
         System.Windows.Controls.ToolTipService.SetShowDuration(help, 60000);
         AutomationProperties.SetName(help, "Как это работает");
         AutomationProperties.SetHelpText(help, helpTip.Text);
-        var title = new StackPanel { Orientation = Orientation.Horizontal };
-        title.Children.Add(headline);
+        help.Click += (_, _) => { var tip = (ToolTip)help.ToolTip; tip.PlacementTarget = help; tip.IsOpen = !tip.IsOpen; };
+        var title = new DockPanel();
+        DockPanel.SetDock(help, Dock.Left);
         title.Children.Add(help);
+        title.Children.Add(enabled);
         var cardGrid = new Grid();
         cardGrid.ColumnDefinitions.Add(new ColumnDefinition());
         cardGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         cardGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         syncNow.Margin = new Thickness(10, 6, 0, 0);
-        Grid.SetColumn(enabled, 1);
+        Grid.SetColumnSpan(title, 2);
         Grid.SetRow(status, 1);
         Grid.SetRow(syncNow, 1);
         Grid.SetColumn(syncNow, 1);
         cardGrid.Children.Add(title);
-        cardGrid.Children.Add(enabled);
         cardGrid.Children.Add(status);
         cardGrid.Children.Add(syncNow);
         var card = new Border { Child = cardGrid, Padding = new Thickness(10, 7, 10, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 8) };
@@ -96,7 +92,7 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         // ── Step 1: where to keep the data ───────────────────────────────────────────
         RadioButton Choice(string text, bool on)
         {
-            var radio = new RadioButton { Content = text, IsChecked = on, GroupName = "syncMode", Margin = new Thickness(0, 0, 4, 0), Padding = new Thickness(10, 6, 10, 6) };
+            var radio = new RadioButton { Content = text, IsChecked = on, GroupName = "syncMode", Margin = new Thickness(1, 0, 1, 0), Padding = new Thickness(2, 5, 2, 5) };
             radio.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
             return radio;
         }
@@ -433,7 +429,9 @@ internal sealed class ModulesScreen(IWorkspaceHost host) : ToolScreen(host)
         page.Children.Add(Text("Включите нужные модули. Погода обращается к Open-Meteo только после включения и выбора города.", "Muted", 12));
         void Toggle(string key, string title)
         {
-            var check = new CheckBox { Content = title, IsChecked = settings[key]?.GetValue<bool>() == true, Margin = new Thickness(0, 6, 0, 6) };
+            var check = new CheckBox { Content = title, IsChecked = settings[key]?.GetValue<bool>() == true, Margin = new Thickness(0, 5, 0, 1), MinHeight = 36 };
+            check.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
+            AutomationProperties.SetName(check, title);
             check.Click += (_, _) => { try { var current = FeatureFiles.Object(DataDirectory, "modules.json"); current[key] = check.IsChecked == true; FeatureFiles.Write(DataDirectory, "modules.json", current); ShowModules(); } catch (Exception error) { ShowError(error); } };
             page.Children.Add(check);
         }

@@ -106,7 +106,7 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
             EnableFavoriteDrag(surface, Value(item, "id"));
             page.Children.Add(surface);
         }
-        if (favorites.Count == 0) page.Children.Add(Text("Добавьте сайт, программу, документ или ярлык кнопкой +.", "Muted", 13));
+        if (favorites.Count == 0) EmptyHint(page, "link", "В избранном пока пусто", "Нажмите «+», чтобы добавить сайт, программу или файл.");
         if (!refreshingFavoriteSiteIcons) _ = RefreshMissingFavoriteSiteIcons();
     }
 
@@ -203,16 +203,16 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         string group = "FavoriteKind" + Guid.NewGuid().ToString("N");
         RadioButton Kind(string label, string icon)
         {
-            var choice = new RadioButton { GroupName = group };
+            var choice = new RadioButton { GroupName = group, Padding = new Thickness(3, 3, 3, 3) };
             choice.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
             AutomationProperties.SetName(choice, label);
             var glyph = new System.Windows.Shapes.Path { Data = FavoriteIcons.Get(icon), Width = 15, Height = 15,
                 Stretch = Stretch.Uniform, StrokeThickness = 1.6, Margin = new Thickness(0, 0, 7, 0),
                 StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
             glyph.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding(nameof(Control.Foreground)) { Source = choice });
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
+            var content = new DockPanel();
             content.Children.Add(glyph);
-            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+            content.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             choice.Content = content;
             return choice;
         }
@@ -222,13 +222,13 @@ internal sealed class FavoritesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         siteChoice.IsChecked = !application;
         appChoice.IsChecked = application;
         var kinds = new Grid();
-        kinds.ColumnDefinitions.Add(new ColumnDefinition());
-        kinds.ColumnDefinitions.Add(new ColumnDefinition());
+        kinds.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        kinds.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
         kinds.Children.Add(siteChoice);
         Grid.SetColumn(appChoice, 1);
         kinds.Children.Add(appChoice);
         var switcher = new Border { Child = kinds, CornerRadius = new CornerRadius(9), Padding = new Thickness(3),
-            Height = 38, Margin = new Thickness(0, 0, 0, 12) };
+            MinHeight = 38, Margin = new Thickness(0, 0, 0, 8) };
         switcher.UseTheme(Border.BackgroundProperty, "Field");
         page.Children.Add(switcher);
         var title = Input("Название", Value(existing, "title"), 80);

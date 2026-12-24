@@ -32,6 +32,12 @@ public partial class App : Application
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+#if !NET40
+        // WPF 4.0 only offers item scrolling. Set the newer option before the style is sealed.
+        if (Resources[typeof(System.Windows.Controls.ComboBox)] is Style { IsSealed: false } comboStyle)
+            comboStyle.Setters.Add(new Setter(System.Windows.Controls.VirtualizingPanel.ScrollUnitProperty,
+                System.Windows.Controls.ScrollUnit.Pixel));
+#endif
 #if NET461 || NET462
         // These HttpClientHandler versions rely on the process-wide TLS setting.
         if (System.Net.ServicePointManager.SecurityProtocol != 0)
@@ -148,9 +154,7 @@ public partial class App : Application
         if (section == "notes")
         {
             workspace?.Hide();
-            var manager = Notes();
-            manager.Toggle();
-            pet?.SetNotesChecked(manager.IsVisible);
+            Notes().Toggle();
             return;
         }
         if (section == "quick")
@@ -244,13 +248,14 @@ public partial class App : Application
             throw;
         }
     }
-    internal bool NotesVisible => notes?.IsVisible == true;
+    internal NoteMode NotesMode => notes?.Mode ?? NoteMode.Hidden;
     internal event Action? NotesChanged;
     private StickyNotes Notes()
     {
         if (notes is not null) return notes;
         notes = new StickyNotes(DataDirectory, window => pet?.PositionPanel(window, "sticky"), () => ShowWorkspace("sharing"));
         notes.Changed += () => NotesChanged?.Invoke();
+        notes.ModeChanged += RefreshNotesMode;
         notes.Remind = id =>
         {
             ShowWorkspace("reminders");
@@ -264,7 +269,7 @@ public partial class App : Application
     internal string CreateNote(string text) => Notes().CreateText(text);
     internal void SwitchProfile(string id)
     {
-        FlushNotes(); bool visible = PrepareNotesImport();
+        FlushNotes(); var mode = PrepareNotesImport();
         var names = PersonalProfiles.Files.Select(f => f.File).Concat(new[]{"workspace.json","profiles.json"});
         var before = names.ToDictionary(n => n, n => File.Exists(Path.Combine(DataDirectory,n)) ? File.ReadAllText(Path.Combine(DataDirectory,n)) : null);
         try
@@ -278,7 +283,7 @@ public partial class App : Application
         {
             FeatureFiles.Commit(DataDirectory,before); DataTransfer.SyncAll(DataDirectory); ApplyImportedSettings(null); throw;
         }
-        finally { FinishNotesImport(visible); }
+        finally { FinishNotesImport(mode); }
     }
     internal async Task<string> SyncNow()
     {
@@ -295,10 +300,14 @@ public partial class App : Application
             if(exiting || sync.Active!=profile || FolderSync.Canonical(config)!=FolderSync.Canonical(sync.Configuration))return "Настройки изменились. Повторите синхронизацию.";
             FlushNotes();var local=sync.Collect();var merged=sync.Merge(profile,local,peers);
             var incoming=new JsonObject();foreach(var entry in merged["records"]!.AsObject())if(entry.Value!["value"] is {} value)incoming[entry.Key]=value.DeepClone();
-            bool change=FolderSync.Canonical(local)!=FolderSync.Canonical(incoming),visible=false;
-            if(change) {visible=PrepareNotesImport();merged=sync.Merge(profile,sync.Collect(),peers);}
-            try {sync.Apply(profile,merged);}
-            finally {if(change)FinishNotesImport(visible);}
+            bool change=FolderSync.Canonical(local)!=FolderSync.Canonical(incoming);
+            var mode=change ? PrepareNotesImport() : NoteMode.Hidden;
+            try
+            {
+                if(change) merged=sync.Merge(profile,sync.Collect(),peers);
+                sync.Apply(profile,merged);
+            }
+            finally {if(change)FinishNotesImport(mode);}
             if(change){RefreshPet();reminders?.Reload((FeatureFiles.Object(DataDirectory,"workspace.json")["reminders"] as JsonArray??new()).Select(i=>i!["id"]!.ToString()));}
             await Task.Run(()=>{FolderSync.Publish(folder,merged);if(server is not null)server.Upload(Path.Combine(folder,"Sputnik-sync-v1",merged["device"]!.ToString()+".json"));});
             string message="Синхронизировано: "+DateTime.Now.ToString("dd.MM HH:mm");
@@ -312,20 +321,21 @@ public partial class App : Application
     }
     internal void FlushNotes() => notes?.Flush();
     internal void ArrangeNotes() => Notes().Arrange();
-    internal bool PrepareNotesImport()
+    internal NoteMode PrepareNotesImport()
     {
-        bool visible = NotesVisible;
+        var mode = NotesMode;
         notes?.CloseWindows();
         notes = null;
-        return visible;
+        return mode;
     }
-    internal void FinishNotesImport(bool visible)
+    internal void FinishNotesImport(NoteMode mode)
     {
-        if (visible)
+        if (mode != NoteMode.Hidden)
         {
             Notes().Show();
+            if (mode == NoteMode.AboveWindows) Notes().ShowAboveWindows();
         }
-        RefreshNotesCheck();
+        RefreshNotesMode();
     }
     internal void ReloadImportedReminders(JsonArray incoming) => reminders?.Reload(incoming.Select(item => item!["id"]!.GetValue<string>()));
     internal void ApplyImportedSettings(JsonNode? settings)
@@ -343,7 +353,7 @@ public partial class App : Application
             throw;
         }
     }
-    internal void RefreshNotesCheck() => pet?.SetNotesChecked(NotesVisible);
+    private void RefreshNotesMode() => pet?.SetNotesMode(NotesMode);
 
     internal void SetPlayback(string command, int index)
     {

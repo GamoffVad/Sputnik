@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 
@@ -34,7 +35,7 @@ internal sealed class DesktopTray : IDisposable
 
     private NotifyData Data() => new()
     {
-        Size = (uint)Marshal.SizeOf<NotifyData>(), Window = source.Handle, Id = 1,
+        Size = (uint)Marshal.SizeOf(typeof(NotifyData)), Window = source.Handle, Id = 1,
         Flags = 1 | 2 | 4, Message = Callback, Icon = icon,
         Tip = "Спутник — нажмите, чтобы показать", Info = "", InfoTitle = ""
     };
@@ -67,16 +68,20 @@ internal sealed class DesktopTray : IDisposable
     {
         if (menu is not null) menu.IsOpen = false;
         menu = new ContextMenu();
-        void Item(string label, Action action)
+        menu.SetResourceReference(FrameworkElement.StyleProperty, "SputnikContextMenu");
+        void Item(string label, string glyph, Action action)
         {
-            var item = new MenuItem { Header = label };
+            var icon = DesktopControls.Glyph(glyph);
+            icon.Width = icon.Height = 14;
+            var item = new MenuItem { Header = label, Icon = icon };
             item.Click += (_, _) => action();
             menu.Items.Add(item);
         }
-        Item(hidden() ? "Показать Спутник" : "Скрыть в трей", hidden() ? restore : hide);
-        Item("Быстрый чат", quick);
+        bool minimized = hidden();
+        Item(minimized ? "Показать Спутник" : "Скрыть в трей", minimized ? "pet" : "tray", minimized ? restore : hide);
+        Item("Быстрый чат", "quick", quick);
         menu.Items.Add(new Separator());
-        Item("Выход", exit);
+        Item("Выход", "close", exit);
         SetForegroundWindow(source.Handle);
         menu.IsOpen = true;
     }

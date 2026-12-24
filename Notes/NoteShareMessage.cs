@@ -108,7 +108,7 @@ internal sealed class NoteShareMessage
                     text.Append('\n');
                     html.Append("<br>");
                     break;
-                case InlineUIContainer { Child: CheckBox check }:
+                case InlineUIContainer container when StickyNoteContent.CheckIn(container) is { } check:
                     string marker = check.IsChecked == true ? "[x] " : "[ ] ";
                     text.Append(marker);
                     html.Append(marker);
@@ -149,10 +149,14 @@ internal sealed class NoteShareMessage
         return start.CompareTo(end) >= 0 ? "" : new TextRange(start, end).Text;
     }
 
-    public DataObject ClipboardData()
+    public DataObject ClipboardData() => BuildClipboard(Text.Replace("\n", "\r\n"), true);
+
+    internal DataObject TableClipboardData(string tsv) => BuildClipboard(tsv, false);
+
+    private DataObject BuildClipboard(string plainText, bool withTags)
     {
         var data = new DataObject();
-        data.SetText(Text.Replace("\n", "\r\n"), TextDataFormat.UnicodeText);
+        data.SetText(plainText, TextDataFormat.UnicodeText);
         // CF_HTML offsets count UTF-8 bytes from the beginning of the header.
         const string header = "Version:1.0\r\nStartHTML:{0:D10}\r\nEndHTML:{1:D10}\r\nStartFragment:{2:D10}\r\nEndFragment:{3:D10}\r\n";
         const string before = "<html><body><!--StartFragment-->";
@@ -163,7 +167,7 @@ internal sealed class NoteShareMessage
         int fragmentEnd = fragmentStart + Encoding.UTF8.GetByteCount(fragment);
         string offsets = string.Format(CultureInfo.InvariantCulture, header, start, fragmentEnd + after.Length, fragmentStart, fragmentEnd);
         data.SetData(DataFormats.Html, new MemoryStream(Encoding.UTF8.GetBytes(offsets + before + fragment + after + "\0")), false);
-        if (tags.Count > 0)
+        if (withTags && tags.Count > 0)
         {
             // Telegram Desktop reads LF text and UTF-16 ranges in Qt 5.1 QDataStream format.
             var stream = new MemoryStream();

@@ -26,6 +26,14 @@ public sealed class FolderSyncTests : IDisposable
     }
 
     [Fact]
+    public void Canonical_HasIdenticalBytesOnFrameworkAndModernWindows()
+    {
+        // Keep this vector in sync with tests/legacy-smoke/Functional.cs.
+        var sample = new JsonObject { ["b"] = 1, ["a"] = "Ж+<\"&👋\n" };
+        Assert.Equal("""{"a":"\u0416\u002B\u003C\u0022\u0026\uD83D\uDC4B\n","b":1}""", FolderSync.Canonical(sample));
+    }
+
+    [Fact]
     public void Merge_PreservesOfflineDeletionAndCreatesConflictCopyOnConcurrentEdit()
     {
         string dirA = Path.Combine(tempDir, "device-a");

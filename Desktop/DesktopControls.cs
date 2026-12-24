@@ -38,7 +38,7 @@ internal sealed partial class DesktopControls : IDisposable
     internal bool HasContextMenu => menu is { IsVisible: true };
     private QuickChatWindow? quickChat;
     private TextBlock? menuTitle;
-    private TextBlock? notesCheck;
+    private TextBlock? notesAction;
     private bool spheresVisible;
     private int visibilityRevision;
     private bool disposed;
@@ -93,7 +93,7 @@ internal sealed partial class DesktopControls : IDisposable
     {
         if (code >= 0 && message.ToInt32() is 0x201 or 0x204 or 0x207 or 0x20B)
         {
-            var point = Marshal.PtrToStructure<NativePoint>(data);
+            var point = (NativePoint)Marshal.PtrToStructure(data, typeof(NativePoint))!;
             var chat = quickChat;
             pet.Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
             {
@@ -154,6 +154,7 @@ internal sealed partial class DesktopControls : IDisposable
         {
             Title = activate ? "Меню питомца" : "Быстрое действие Спутника",
             Width = width, Height = height, ShowActivated = activate, Topmost = true, ShowInTaskbar = false,
+            UseLayoutRounding = true, SnapsToDevicePixels = true,
             WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize,
             AllowsTransparency = !activate, Background = Brushes.Transparent, Content = content,
         };
@@ -161,11 +162,12 @@ internal sealed partial class DesktopControls : IDisposable
         return window;
     }
 
-    private static Shape Glyph(string name)
+    internal static Shape Glyph(string name)
     {
         string data = name switch
         {
             "chat" => "M21 11.5 A8.5 8.5 0 0 1 12.5 20 L4 21 L5.2 16 A8.5 8.5 0 1 1 21 11.5 M8 10 H17 M8 14 H14",
+            "quick" => "M14 2L5 14H11L10 22L19 10H13Z",
             "note" => "M7 3 H18 Q21 3 21 6 V15 L15 21 H7 Q4 21 4 18 V6 Q4 3 7 3 M15 21 V17 Q15 15 17 15 H21 M8 8 H17 M8 12 H15",
             "link" => "M10 7 H7 A5 5 0 0 0 7 17 H10 M14 7 H17 A5 5 0 0 1 17 17 H14 M8 12 H16",
             "bell" => "M5 17 H19 L17 14 V9 A5 5 0 0 0 7 9 V14 Z M10 20 Q12 23 14 20",
@@ -184,7 +186,7 @@ internal sealed partial class DesktopControls : IDisposable
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round,
             StrokeLineJoin = PenLineJoin.Round, Stretch = Stretch.Uniform, Width = 20, Height = 20,
         };
-        icon.UseTheme(Shape.StrokeProperty, "Accent");
+        icon.UseTheme(Shape.StrokeProperty, "Link");
         return icon;
     }
 

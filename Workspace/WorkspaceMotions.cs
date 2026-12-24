@@ -33,10 +33,40 @@ internal sealed class MotionsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
             page.Children.Add(Text("У питомца пока нет движений.", "Muted"));
             return;
         }
+        bool interactive = WorkspaceSettings.Load(WorkspaceData()).Interaction;
+        var details = new StackPanel();
+        var caption = Text("Взаимодействие");
+        caption.FontWeight = FontWeights.SemiBold;
+        details.Children.Add(caption);
+        const string hint = "Одно движение в ответ на мышь или клавиатуру. Пауза 10 секунд.";
+        var description = Text(hint, "Muted", 12);
+        description.Margin = new Thickness(0, 2, 0, 0);
+        details.Children.Add(description);
+        var interaction = new CheckBox { Content = details, IsChecked = interactive, Margin = new Thickness(0, 0, 0, 8) };
+        interaction.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
+        AutomationProperties.SetName(interaction, "Взаимодействие");
+        AutomationProperties.SetHelpText(interaction, hint);
+        interaction.ToolTip = "Все питомцы реагируют на действия в любом окне. Выключите для непрерывного воспроизведения.";
+        interaction.Click += (_, _) =>
+        {
+            try
+            {
+                bool enabled = interaction.IsChecked == true;
+                UpdateWorkspace(state => state[WorkspaceSettings.Keys.Interaction] = enabled, true);
+                interactive = enabled;
+            }
+            catch (Exception error)
+            {
+                interaction.IsChecked = interactive;
+                ShowError(error);
+            }
+            RefreshPlaybackControls();
+        };
+        page.Children.Add(interaction);
         var transport = MotionButton("Пауза", "M7 4 V16 M13 4 V16", () => Desktop?.SetPlayback("toggle-pause", 0), true);
-        transport.Width = transport.Height = 42;
-        transport.Margin = new Thickness(0, 0, 10, 0);
-        var shuffle = new CheckBox { Content = Text("Случайный порядок", size: 13), MinHeight = 42, VerticalAlignment = VerticalAlignment.Center };
+        transport.Width = transport.Height = 36;
+        transport.Margin = new Thickness(0, 0, 8, 0);
+        var shuffle = new CheckBox { Content = Text("Случайный порядок", size: 13), MinHeight = 36, VerticalAlignment = VerticalAlignment.Center };
         shuffle.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSettingsToggle");
         shuffle.ToolTip = "Выключено — движения воспроизводятся по порядку";
         AutomationProperties.SetName(shuffle, "Случайный порядок");
@@ -46,7 +76,7 @@ internal sealed class MotionsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
             catch (Exception error) { ShowError(error); }
             RefreshPlaybackControls();
         };
-        var toolbar = new DockPanel { Margin = new Thickness(0, 2, 0, 12) };
+        var toolbar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         DockPanel.SetDock(transport, Dock.Left); toolbar.Children.Add(transport); toolbar.Children.Add(shuffle);
         page.Children.Add(toolbar);
         var enabled = new HashSet<string>(clips.Where(clip => clip.Enabled).Select(clip => clip.Name), StringComparer.Ordinal);
@@ -78,7 +108,7 @@ internal sealed class MotionsScreen(IWorkspaceHost host) : WorkspaceScreen(host)
             play.IsEnabled = isEnabled;
             play.ToolTip = "Воспроизвести";
             AutomationProperties.SetName(play, $"Воспроизвести «{name}»");
-            var toggle = new CheckBox { Content = Text(name, size: 13), IsChecked = isEnabled };
+            var toggle = new CheckBox { Content = Text(name, size: 13), IsChecked = isEnabled, MinHeight = 32 };
             AutomationProperties.SetName(toggle, name);
             toggle.Click += (_, _) =>
             {

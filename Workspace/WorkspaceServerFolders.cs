@@ -1,17 +1,17 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 
 namespace Sputnik;
 
-// Browses folders on the sync server, with a field to create a new one.
-internal sealed class ServerFolderDialog : Window
+// Browse the selected sync server. Opening and selecting a folder are separate
+// actions so the path displayed above the list always matches the result.
+internal sealed partial class ServerFolderDialog : Window
 {
     private readonly SftpSettings settings;
-    private readonly TextBlock location = new() { FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly TextBlock status = new() { FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
-    private readonly ListBox list = new() { MinHeight = 200 };
-    private readonly TextBox newName = new() { MaxLength = 100 };
     private string current = "";
+    private bool busy;
 
     internal string SelectedPath => current;
 
@@ -19,79 +19,133 @@ internal sealed class ServerFolderDialog : Window
     {
         this.settings = settings;
         Owner = owner;
-        Title = "Папка на сервере";
-        Width = 380; Height = 480;
-        MinWidth = 320; MinHeight = 380;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        ShowInTaskbar = false;
-        this.UseTheme(BackgroundProperty, "Surface");
-        this.UseTheme(FontFamilyProperty, "Font");
-        this.UseTheme(ForegroundProperty, "Ink");
-        status.UseTheme(TextBlock.ForegroundProperty, "Muted");
-
-        var root = new DockPanel { Margin = new Thickness(12) };
-        var top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
-        var up = new Button { Content = "↑ Вверх", Margin = new Thickness(8, 0, 0, 0) };
-        up.Click += async (_, _) => await Go(ServerFoldersParent(current));
-        DockPanel.SetDock(up, Dock.Right);
-        top.Children.Add(up);
-        top.Children.Add(location);
-        DockPanel.SetDock(top, Dock.Top);
-        root.Children.Add(top);
-
-        var bottom = new StackPanel();
-        var create = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-        var add = new Button { Content = "Создать папку", Margin = new Thickness(8, 0, 0, 0) };
-        add.Click += async (_, _) => await CreateFolder();
-        DockPanel.SetDock(add, Dock.Right);
-        create.Children.Add(add);
-        create.Children.Add(newName);
-        bottom.Children.Add(create);
-        bottom.Children.Add(status);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
-        var choose = new Button { Content = "Выбрать эту папку", Margin = new Thickness(0, 0, 6, 0) };
-        choose.SetResourceReference(StyleProperty, "SputnikPrimaryButton");
-        choose.Click += (_, _) => { if (current.Length > 0) DialogResult = true; };
-        var cancel = new Button { Content = "Отмена", IsCancel = true };
-        buttons.Children.Add(choose);
-        buttons.Children.Add(cancel);
-        bottom.Children.Add(buttons);
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        root.Children.Add(bottom);
-
-        list.MouseDoubleClick += async (_, _) => { if (list.SelectedItem is string name) await Go(current.TrimEnd('/') + "/" + name); };
-        root.Children.Add(list);
-        Content = root;
+        InitializeComponent();
+        RoundedWindow.Apply(this, Frame);
+        RefreshActions();
         Loaded += async (_, _) => await Go(start);
+        PreviewKeyDown += async (_, e) =>
+        {
+            if (e.Key != Key.System || e.SystemKey != Key.Up || !Up.IsEnabled) return;
+            e.Handled = true;
+            await Go(SftpFolders.Parent(current));
+        };
     }
 
-    private static string ServerFoldersParent(string path) => path.Length == 0 ? "/" : SftpFolders.Parent(path);
-
-    private async Task Go(string path)
+    private void MoveWindow(object sender, MouseButtonEventArgs e)
     {
+        if (!e.Handled && e.LeftButton == MouseButtonState.Pressed) DragMove();
+    }
+
+    private void Cancel(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void Accept(object sender, RoutedEventArgs e)
+    {
+        if (Choose.IsEnabled) DialogResult = true;
+    }
+
+    private void Resize(double dx, double dy)
+    {
+        Width = Compatibility.Clamp(Width + dx, MinWidth, Math.Max(MinWidth, SystemParameters.VirtualScreenWidth));
+        Height = Compatibility.Clamp(Height + dy, MinHeight, Math.Max(MinHeight, SystemParameters.VirtualScreenHeight));
+    }
+
+    private void ResizeDelta(object sender, DragDeltaEventArgs e) => Resize(e.HorizontalChange, e.VerticalChange);
+    private void ResizeKey(object sender, KeyEventArgs e)
+    {
+        var delta = e.Key switch { Key.Left => (-10, 0), Key.Right => (10, 0), Key.Up => (0, -10), Key.Down => (0, 10), _ => (0, 0) };
+        if (delta == (0, 0)) return;
+        Resize(delta.Item1, delta.Item2);
+        e.Handled = true;
+    }
+
+    private async void ParentFolder(object sender, RoutedEventArgs e) => await Go(SftpFolders.Parent(current));
+
+    private async void OpenFolder(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left && e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(Folders, source) is ListBoxItem { Content: string name })
+            await Go(current.TrimEnd('/') + "/" + name);
+    }
+
+    private async void FolderKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && Folders.SelectedItem is string name)
+        {
+            e.Handled = true;
+            await Go(current.TrimEnd('/') + "/" + name);
+        }
+        else if (e.Key == Key.Back && Up.IsEnabled)
+        {
+            e.Handled = true;
+            await Go(SftpFolders.Parent(current));
+        }
+    }
+
+    private void NameChanged(object sender, TextChangedEventArgs e) => RefreshActions();
+    private async void NameKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        await Create();
+    }
+
+    private void RefreshActions()
+    {
+        bool ready = !busy && current.Length > 0;
+        Up.IsEnabled = ready && current != "/";
+        Folders.IsEnabled = Choose.IsEnabled = NewName.IsEnabled = ready;
+        Add.IsEnabled = ready && !string.IsNullOrWhiteSpace(NewName.Text);
+    }
+
+    private void Display(string resolved, string[] folders)
+    {
+        Location.Text = current = resolved;
+        Folders.ItemsSource = folders;
+        Status.Text = folders.Length == 0 ? "Здесь нет вложенных папок." : "Двойной щелчок или Enter открывает папку.";
+        RefreshActions();
+    }
+
+    private async Task Go(string path, bool create = false)
+    {
+        if (busy) return;
+        bool returnFocus = Folders.IsKeyboardFocusWithin;
+        busy = true;
+        RefreshActions();
         try
         {
-            status.Text = "Загрузка…";
+            if (create)
+            {
+                Status.Text = "Создание папки…";
+                string parent = current, name = NewName.Text;
+                path = await Task.Run(() => SftpFolders.Create(settings, parent, name));
+                NewName.Text = "";
+            }
+            Status.Text = "Загрузка…";
             var (resolved, folders) = await Task.Run(() => SftpFolders.List(settings, path));
-            current = resolved;
-            location.Text = resolved;
-            list.Items.Clear();
-            foreach (string name in folders) list.Items.Add(name);
-            status.Text = folders.Length == 0 ? "Здесь нет вложенных папок. Можно выбрать эту или создать новую." : "Дважды щёлкните по папке, чтобы войти в неё.";
+            Display(resolved, folders);
+            if (create) Status.Text = "Папка создана и открыта.";
         }
-        catch (Exception error) { status.Text = error.Message; }
+        catch (Exception error) { Status.Text = error.Message; }
+        finally
+        {
+            busy = false;
+            RefreshActions();
+            if (returnFocus && IsVisible)
+            {
+                if (Folders.Items.Count > 0)
+                {
+                    if (Folders.SelectedIndex < 0) Folders.SelectedIndex = 0;
+                    Folders.ScrollIntoView(Folders.SelectedItem);
+                    Folders.UpdateLayout();
+                    (Folders.ItemContainerGenerator.ContainerFromIndex(Folders.SelectedIndex) as ListBoxItem)?.Focus();
+                }
+                else Choose.Focus();
+            }
+        }
     }
 
-    private async Task CreateFolder()
+    private async Task Create()
     {
-        try
-        {
-            string name = newName.Text, parent = current;
-            string created = await Task.Run(() => SftpFolders.Create(settings, parent, name));
-            newName.Text = "";
-            await Go(created);
-            status.Text = "Папка создана и открыта. Нажмите «Выбрать эту папку».";
-        }
-        catch (Exception error) { status.Text = error.Message; }
+        if (Add.IsEnabled) await Go(current, true);
     }
+    private async void CreateFolder(object sender, RoutedEventArgs e) => await Create();
 }

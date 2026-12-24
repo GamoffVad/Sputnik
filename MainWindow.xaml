@@ -2,20 +2,28 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Спутник" Width="420" Height="394" MinWidth="300" MinHeight="240"
         WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
-        UseLayoutRounding="True" SnapsToDevicePixels="True">
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
   <Border x:Name="Frame" TextElement.FontFamily="{DynamicResource ThemeFont}"
           BorderBrush="{DynamicResource ThemeEdge}" Background="{DynamicResource ThemeSurface}" BorderThickness="1">
     <Grid>
     <DockPanel>
-      <Border DockPanel.Dock="Top" Height="30" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource ThemeLine}"
-              Background="{DynamicResource ThemeRaised}" MouseLeftButtonDown="DragHeader">
-        <Grid Margin="10,0,4,0">
-          <TextBlock Text="Спутник" Foreground="{DynamicResource ThemeMuted}" FontSize="12"
-                     FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <Button Style="{StaticResource SputnikIconButton}" HorizontalAlignment="Right" VerticalAlignment="Center"
+      <Border DockPanel.Dock="Top" Height="30" Background="{DynamicResource ThemeHeader}" MouseLeftButtonDown="DragHeader">
+        <Grid Margin="11,0,4,0">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
+            <Grid Width="16" Height="16" Margin="0,0,6,0">
+              <Ellipse Width="10" Height="10" Fill="{DynamicResource ThemeLink}"/>
+              <Ellipse Width="16" Height="7" StrokeThickness="1" Stroke="{DynamicResource ThemeLink}"
+                       RenderTransformOrigin=".5,.5"><Ellipse.RenderTransform><RotateTransform Angle="-34"/></Ellipse.RenderTransform></Ellipse>
+              <Ellipse Width="3" Height="3" Fill="{DynamicResource ThemeLink}" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+            </Grid>
+            <TextBlock Text="Спутник" Foreground="{DynamicResource ThemeInk}" FontSize="12"
+                       FontWeight="SemiBold" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Button Style="{StaticResource SputnikCloseButton}" HorizontalAlignment="Right" VerticalAlignment="Center"
                   Click="HidePanel" AutomationProperties.Name="Закрыть окно" ToolTip="Закрыть окно (Esc)">
             <Path Data="M1 1 L9 9 M9 1 L1 9" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.4"
-                  Stroke="{DynamicResource ThemeInk}" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
           </Button>
         </Grid>
       </Border>
@@ -23,13 +31,8 @@
       <ContentControl x:Name="PanelHost" IsTabStop="False" HorizontalContentAlignment="Stretch"
                       VerticalContentAlignment="Stretch"/>
     </DockPanel>
-    <Thumb x:Name="ResizeThumb" Width="16" Height="16" HorizontalAlignment="Right" VerticalAlignment="Bottom" Cursor="SizeNWSE"
-           Focusable="True" ToolTip="Изменить размер окна" AutomationProperties.Name="Изменить размер окна"
-           DragDelta="ResizeDelta" DragCompleted="ResizeDone" KeyDown="ResizeKey">
-      <Thumb.Template><ControlTemplate TargetType="Thumb">
-        <Path Data="M3 13L13 3 M8 13L13 8" StrokeThickness="1.2" Stroke="{DynamicResource ThemeMuted}"/>
-      </ControlTemplate></Thumb.Template>
-    </Thumb>
+    <Thumb x:Name="ResizeThumb" Style="{StaticResource SputnikResizeGrip}"
+           DragDelta="ResizeDelta" DragCompleted="ResizeDone" KeyDown="ResizeKey"/>
     </Grid>
   </Border>
 </Window>

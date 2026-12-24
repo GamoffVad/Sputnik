@@ -21,7 +21,7 @@ internal static class FeatureFiles
     internal static void Write(string directory, string name, JsonNode value) => Commit(directory,
         new Dictionary<string, string?> { [name] = value.ToJsonString() });
 
-    internal static void Commit(string directory, IReadOnlyDictionary<string, string?> changes)
+    internal static void Commit(string directory, IDictionary<string, string?> changes)
     {
         Directory.CreateDirectory(directory);
         var before = new Dictionary<string, string?>();

@@ -77,11 +77,11 @@ internal static class WindowMaterial
             if (!applied && WindowsVersion.Major >= 10)
             {
                 var accent = new AccentPolicy { State = glass ? 3 : 0 }; // Native blur behind on Windows 10.
-                IntPtr buffer = Marshal.AllocHGlobal(Marshal.SizeOf<AccentPolicy>());
+                IntPtr buffer = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(AccentPolicy)));
                 try
                 {
                     Marshal.StructureToPtr(accent, buffer, false);
-                    var data = new CompositionData { Attribute = 19, Data = buffer, Size = new IntPtr(Marshal.SizeOf<AccentPolicy>()) };
+                    var data = new CompositionData { Attribute = 19, Data = buffer, Size = new IntPtr(Marshal.SizeOf(typeof(AccentPolicy))) };
                     applied = SetWindowCompositionAttribute(source.Handle, ref data) != 0;
                 }
                 finally { Marshal.FreeHGlobal(buffer); }
@@ -101,7 +101,7 @@ internal static class WindowMaterial
 
     private static Version ReadWindowsVersion()
     {
-        var version = new OsVersion { Size = Marshal.SizeOf<OsVersion>(), ServicePack = "" };
+        var version = new OsVersion { Size = Marshal.SizeOf(typeof(OsVersion)), ServicePack = "" };
         return RtlGetVersion(ref version) == 0 ? new Version(version.Major, version.Minor, version.Build) : Environment.OSVersion.Version;
     }
 

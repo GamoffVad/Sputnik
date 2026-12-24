@@ -12,7 +12,8 @@ internal sealed class DataTransfer(string directory)
 {
     internal static readonly string[] Kinds = ["notes", "settings", "reminders", "dates"];
     private static readonly string[] SettingsKeys = ["active", "disabledMotions", "themed", "appearanceMode", "customTheme", "font",
-        "petScale", "sphereScale", "sphereSpread", "sphereOffset", "petSmoothing", "petTopmost", "windowGlass", "windowTransparency", "noteColorMode", "animationSpeed"];
+        "petScale", "sphereScale", "sphereSpread", "sphereOffset", "petSmoothing", "petTopmost", "windowGlass", "windowTransparency", "noteColorMode", "animationSpeed",
+        WorkspaceSettings.Keys.Interaction, WorkspaceSettings.Keys.ShuffleMotions];
     private static readonly string[] NativeFiles = ["workspace.json", "notes.json", "model.json", "hotkeys.json", "note-channels.json", "desktop-only-autostart-off", "dates.json", "chats.json"];
     private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
     internal sealed record Result(string Kind, int Count, string Backup);
@@ -244,7 +245,13 @@ internal sealed class DataTransfer(string directory)
                         if (block!.Kind is "list" or "table")
                         {
                             Require(block.Items is not null, "Не заданы элементы списка.");
-                            if (block.Kind == "table") Require(block.Columns is >= 1 and <= 30 && block.Items!.Length is > 0 and <= 3000 && block.Items.Length % block.Columns == 0, "Повреждённая таблица в заметке.");
+                            if (block.Kind == "table")
+                            {
+                                Require(block.Columns > 0 && block.Items!.Length % block.Columns == 0 &&
+                                    NoteTable.Fits(block.Items.Length / block.Columns, block.Columns), "Повреждённая таблица в заметке.");
+                                Require(block.ColumnWidths is null || NoteTable.ValidWidths(block.ColumnWidths, block.Columns),
+                                    "Недопустимая ширина столбцов в заметке.");
+                            }
                             foreach (var list in block.Items!) { Require(list is not null, "Повреждённый список."); Blocks(list!, depth + 1); }
                         }
                         else foreach (var inline in block.Inlines ?? [])
@@ -292,7 +299,8 @@ internal sealed class DataTransfer(string directory)
             Require(data is JsonObject && data["workspace"] is JsonObject, "В файле отсутствуют настройки.");
             var workspace = data["workspace"]!.AsObject();
             if(workspace["animationSpeed"] is {} speed) Require(speed.GetValue<double>() is >=.25 and <=2,"Скорость анимаций должна быть от 0,25× до 2×.");
-            foreach (string key in new[] { "themed", "petSmoothing", "petTopmost", "windowGlass" }) if (workspace[key] is not null) _ = workspace[key]!.GetValue<bool>();
+            foreach (string key in new[] { "themed", "petSmoothing", "petTopmost", "windowGlass", WorkspaceSettings.Keys.Interaction, WorkspaceSettings.Keys.ShuffleMotions })
+                if (workspace[key] is not null) _ = workspace[key]!.GetValue<bool>();
             foreach (var entry in new[] { ("petScale", 60d, 160d), ("sphereScale", 60d, 160d), ("sphereSpread", 0d, 100d), ("sphereOffset", -400d, 80d), ("windowTransparency", 0d, 70d) })
                 if (workspace[entry.Item1] is not null) { double number = workspace[entry.Item1]!.GetValue<double>(); Require(number >= entry.Item2 && number <= entry.Item3, "Недопустимое значение: " + entry.Item1); }
             foreach (string key in new[] { "active", "font", "appearanceMode", "noteColorMode" }) if (workspace[key] is not null) Require(workspace[key]!.GetValue<string>().Length <= 180, "Недопустимая настройка: " + key);

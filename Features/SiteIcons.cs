@@ -17,6 +17,9 @@ internal sealed class SiteIcons(string folder)
 
     private static HttpClient CreateClient()
     {
+#if NET40
+        var client = new HttpClient(new LegacyHttpHandler(4, 1048577, prefixOnly: true));
+#else
         var client = new HttpClient(new HttpClientHandler
         {
             UseCookies = false, MaxAutomaticRedirections = 4,
@@ -29,6 +32,7 @@ internal sealed class SiteIcons(string folder)
             AutomaticDecompression = DecompressionMethods.All,
 #endif
         });
+#endif
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; Sputnik/" + AppVersion.Current + ")");
         return client;
     }
@@ -64,7 +68,8 @@ internal sealed class SiteIcons(string folder)
         string path = Path.Combine(folder, file);
         bool cached = File.Exists(path);
         string checkedPath = path + ".quality-v2";
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        using var deadline = new CancellationTokenSource();
+        deadline.CancelAfter(TimeSpan.FromSeconds(6));
         var candidates = new List<(Uri Address, int Size)>();
         BitmapSource? best = null;
         if (cached)
@@ -134,12 +139,11 @@ internal sealed class SiteIcons(string folder)
                     byte[] bytes = await ReadBytes(response.Content, 65537, manifestDeadline.Token);
                     if (bytes.Length <= 65536)
                     {
-                        using var json = JsonDocument.Parse(bytes);
-                        if (json.RootElement.ValueKind == JsonValueKind.Object && json.RootElement.TryGetProperty("icons", out var icons) && icons.ValueKind == JsonValueKind.Array)
-                            foreach (var icon in icons.EnumerateArray().Take(20))
-                                if (icon.ValueKind == JsonValueKind.Object && icon.TryGetProperty("src", out var src) && src.ValueKind == JsonValueKind.String)
-                                    Add(response.RequestMessage?.RequestUri ?? manifest, src.GetString()!,
-                                        DeclaredSize(icon.TryGetProperty("sizes", out var sizes) && sizes.ValueKind == JsonValueKind.String ? sizes.GetString()! : "", 192));
+                        if (JsonNode.Parse(bytes) is JsonObject json && json["icons"] is JsonArray icons)
+                            foreach (var icon in icons.Take(20).OfType<JsonObject>())
+                                if (icon["src"] is JsonValue src && src.TryGetValue<string>(out var url))
+                                    Add(response.RequestMessage?.RequestUri ?? manifest, url,
+                                        DeclaredSize(icon["sizes"] is JsonValue sizes && sizes.TryGetValue<string>(out var size) ? size : "", 192));
                     }
                 }
             }

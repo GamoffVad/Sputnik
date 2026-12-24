@@ -15,7 +15,7 @@ internal static class AppVersion
         var label = new TextBlock
         {
             Text = "Спутник · " + Current, FontSize = 11,
-            Margin = new Thickness(12, 3, 8, 4), IsHitTestVisible = false
+            Margin = new Thickness(9, 3, 28, 3), IsHitTestVisible = false
         };
         label.UseTheme(TextBlock.ForegroundProperty, "Muted");
         return label;

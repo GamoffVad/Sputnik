@@ -7,15 +7,17 @@ internal sealed record PetTheme(string Accent, string Surface, string Background
 
 internal static class ThemePalette
 {
-    private static readonly PetTheme Default = new("#a5e4f6", "#23292f", "#181c20");
+    private static readonly PetTheme Default = new("#76c9ff", "#202328", "#191c20");
     private static PetTheme? current;
-    // Inter is bundled with the app (Fonts/*.ttf, SIL Open Font License) and is the default face.
-    internal const string DefaultFont = "Inter";
+    // Segoe UI is available from Windows 7. Preserve saved font choices,
+    // including the bundled copy of Inter on machines without that font.
+    internal const string DefaultFont = "Segoe UI";
+    private const string BundledFont = "Inter";
     private static FontFamily Family(string font) =>
-        font == DefaultFont && !Fonts.SystemFontFamilies.Any(f => f.Source == DefaultFont)
+        font == BundledFont && !Fonts.SystemFontFamilies.Any(f => f.Source == BundledFont)
             ? new FontFamily(new Uri("pack://application:,,,/Sputnik;component/Fonts/"), "./#Inter") : new FontFamily(font);
     private static readonly Lazy<string[]> FontNames = new(() =>
-        Fonts.SystemFontFamilies.Select(font => font.Source).Append(DefaultFont)
+        Fonts.SystemFontFamilies.Select(font => font.Source).Append(BundledFont)
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase).ToArray());
 
     static ThemePalette() => Apply(null);
@@ -32,7 +34,8 @@ internal static class ThemePalette
     }
 
     public static void UseTheme(this FrameworkElement element, DependencyProperty property, string role) =>
-        element.SetResourceReference(property, "Theme" + role);
+        element.SetResourceReference(property, "Theme" +
+            (role == "Accent" && property == System.Windows.Documents.TextElement.ForegroundProperty ? "Link" : role));
 
     public static void Apply(PetTheme? theme)
     {
@@ -48,23 +51,44 @@ internal static class ThemePalette
         var surface = Parse(theme.Surface);
         var background = Parse(theme.Background);
         var accent = Parse(theme.Accent);
-        var ink = ContrastInk(surface);
+        var maximumInk = ContrastInk(surface);
+        bool light = maximumInk == Colors.Black;
+        var ink = Readable(Mix(surface, maximumInk, light ? .88 : .95), surface);
         var accentInk = ContrastInk(accent);
-        void Put(string role, Color color) => resources["Theme" + role] = new SolidColorBrush(color);
+        Color Layer(double amount)
+        {
+            var candidate = light ? Mix(surface, Colors.White, amount * 8) : Mix(surface, Colors.White, amount);
+            return Contrast(ink, candidate) >= 4.5 ? candidate : surface;
+        }
+        var field = Layer(.052);
+        var raised = Layer(.088);
+        var muted = Readable(Mix(surface, ink, light ? .72 : .73), surface, field, raised);
+        var link = Readable(accent, surface, field, raised);
+        void Put(string role, Color color)
+        {
+            var brush = new SolidColorBrush(color);
+            brush.Freeze();
+            resources["Theme" + role] = brush;
+        }
         Put("Surface", surface);
         Put("Background", background);
         Put("Accent", accent);
         Put("Ink", ink);
-        Put("Muted", Mix(surface, ink, .74));
-        Put("Edge", Mix(surface, accent, .36));
-        Put("Line", Mix(surface, ink, .20));
-        Put("Field", Mix(surface, ink, .045));
-        Put("Raised", Mix(surface, ink, .09));
-        // Semi-opaque fills: table cells hide the notebook ruling behind them while staying a little see-through.
-        Put("Cell", Color.FromArgb(0xDD, surface.R, surface.G, surface.B));
-        var head = Mix(surface, ink, .08);
-        Put("CellHead", Color.FromArgb(0xE6, head.R, head.G, head.B));
-        Put("Hover", Mix(surface, accent, .18));
+        Put("Muted", muted);
+        Put("Link", link);
+        Put("Focus", Readable(accent, surface, field));
+        Put("Edge", Mix(surface, ink, light ? .22 : .24));
+        Put("Line", Mix(surface, ink, light ? .15 : .14));
+        Put("Stroke", Mix(surface, ink, .12));
+        Put("Field", field);
+        Put("Raised", raised);
+        Put("Header", Layer(.023));
+        Put("Selected", Mix(surface, link, light ? .10 : .14));
+        Put("Scroll", Mix(surface, ink, .42));
+        // The notebook ruling must not compete with cell borders or cross the text.
+        Put("Cell", surface);
+        Put("CellHead", Mix(surface, ink, .08));
+        Put("Hover", Mix(surface, link, light ? .08 : .12));
         Put("AccentInk", accentInk);
         Put("AccentHover", Mix(accent, accentInk, .12));
         resources["ThemeOrb"] = new RadialGradientBrush(Mix(surface, accent, .33), surface) { GradientOrigin = new Point(.29, .24) };
@@ -83,14 +107,33 @@ internal static class ThemePalette
         return Color.FromRgb(Blend(first.R, second.R), Blend(first.G, second.G), Blend(first.B, second.B));
     }
 
-    private static Color ContrastInk(Color color)
+    internal static Color Readable(Color preferred, Color surface, params Color[] otherFills)
+    {
+        Color ink = ContrastInk(surface);
+        for (int step = 0; step < 20; step++)
+        {
+            var candidate = Mix(preferred, ink, step / 20d);
+            if (Contrast(candidate, surface) >= 4.5 && otherFills.All(fill => Contrast(candidate, fill) >= 4.5))
+                return candidate;
+        }
+        return ink;
+    }
+
+    internal static double Contrast(Color a, Color b)
+    {
+        double x = Luminance(a), y = Luminance(b);
+        return (Math.Max(x, y) + .05) / (Math.Min(x, y) + .05);
+    }
+
+    private static Color ContrastInk(Color color) => Luminance(color) > .179 ? Colors.Black : Colors.White;
+
+    private static double Luminance(Color color)
     {
         static double Linear(byte channel)
         {
             double value = channel / 255d;
             return value <= .04045 ? value / 12.92 : Math.Pow((value + .055) / 1.055, 2.4);
         }
-        double lightness = .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
-        return lightness > .179 ? Colors.Black : Colors.White;
+        return .2126 * Linear(color.R) + .7152 * Linear(color.G) + .0722 * Linear(color.B);
     }
 }

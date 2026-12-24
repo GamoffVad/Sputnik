@@ -30,7 +30,11 @@ internal sealed record GitHubSettings(string Repo, string Branch, string Folder,
 
     private static HttpClient Create()
     {
+#if NET40
+        var http = new HttpClient(new LegacyHttpHandler(limit: 128_000_000)) { Timeout = TimeSpan.FromSeconds(60) };
+#else
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+#endif
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Sputnik-sync");
         http.DefaultRequestHeaders.Add("X-GitHub-Api-Version", "2022-11-28");
         return http;

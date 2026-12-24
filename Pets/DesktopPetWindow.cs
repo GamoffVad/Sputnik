@@ -84,7 +84,15 @@ internal sealed partial class DesktopPetWindow : Window
         animationOffset = seconds; playbackSpeed = speed;
     }
     private readonly Random random = new();
-    private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+    private static readonly TimeSpan FrameInterval = TimeSpan.FromMilliseconds(16);
+    private static readonly TimeSpan RestInterval = TimeSpan.FromMilliseconds(120);
+    private readonly DispatcherTimer timer = new() { Interval = FrameInterval };
+    private readonly PetInteraction interaction = new();
+    private bool interactionEnabled = WorkspaceSettings.Defaults.Interaction;
+    private BitmapSource? restingFrame;
+    private PetViewport? restingViewport;
+    private ImageSource? restingImage;
+    private bool firstReaction;
     private readonly Queue<AnimationClip> upcoming = new();
     private readonly HashSet<AnimationClip> unavailable = new();
     private HashSet<string> disabledMotions = new(StringComparer.Ordinal);
@@ -139,7 +147,7 @@ internal sealed partial class DesktopPetWindow : Window
         Content = sprite;
         sprite.SizeChanged += (_, _) =>
         {
-            if (CurrentNeutral is not { BlendFrames: > 0 } || current is null || lastFrame < 0) return;
+            if (interaction.Waiting || CurrentNeutral is not { BlendFrames: > 0 } || current is null || lastFrame < 0) return;
             int frame = lastFrame;
             lastFrame = -1;
             ShowFrame(frame);
@@ -148,7 +156,7 @@ internal sealed partial class DesktopPetWindow : Window
         sprite.MouseRightButtonUp += (_, args) =>
         {
             args.Handled = true;
-            controls.ShowMenu(active?.Name ?? "Спутник", (Application.Current as App)?.NotesVisible == true);
+            controls.ShowMenu(active?.Name ?? "Спутник", (Application.Current as App)?.NotesMode ?? NoteMode.Hidden);
         };
 
         Point dragStart = default;
@@ -206,12 +214,13 @@ internal sealed partial class DesktopPetWindow : Window
             if (!moved) return;
             restingOrigin = new Point(Left, Top);
             standingAnchor = GroundAnchor;
-            if (resumeAfterDrag) elapsed.Start();
+            if (resumeAfterDrag && !paused && !interaction.Waiting) elapsed.Start();
             controls.FollowPet();
         }
 
         Loaded += (_, _) =>
         {
+            if (interaction.Waiting) interaction.DiscardInput(SessionActivity.Read());
             Rect area = SystemParameters.WorkArea;
             double size = Math.Min(preferredSize, Math.Min(area.Width, area.Height));
             var frame = DesktopControls.ClampPetFrame(new Rect(area.Right - size - 24, area.Bottom - size - 18, size, size), area);
@@ -227,7 +236,7 @@ internal sealed partial class DesktopPetWindow : Window
         timer.Start();
         LocationChanged += (_, _) => Follow();
         SizeChanged += (_, _) => Follow();
-#if !NET461
+#if !NET40 && !NET461
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(() => { ApplyPetSize(); Follow(); });
 #endif
 
@@ -244,7 +253,7 @@ internal sealed partial class DesktopPetWindow : Window
     internal void ShowFavoriteSpheres() => controls.ShowSpheres();
     internal void PositionBubble(Window bubble) => controls.PositionBubble(bubble);
     internal void WatchQuickChat(QuickChatWindow window) => controls.WatchQuickChat(window);
-    internal void SetNotesChecked(bool visible) => controls.SetNotesChecked(visible);
+    internal void SetNotesMode(NoteMode mode) => controls.SetNotesMode(mode);
 
     internal int AnimationCount => active?.Animations.Length ?? 0;
     internal (string Pet, (string Name, bool Enabled)[] Clips) MotionSettings() =>
@@ -265,6 +274,7 @@ internal sealed partial class DesktopPetWindow : Window
         {
             paused = command == "pause";
             if (paused || !HasEnabledMotion) elapsed.Stop();
+            else if (interaction.Waiting) interaction.DiscardInput(SessionActivity.Read());
             else if (current is not null && sheet is not null && MotionEnabled(current)) elapsed.Start();
             else PlayNext();
             return;
@@ -289,6 +299,7 @@ internal sealed partial class DesktopPetWindow : Window
         if (!on) return;
         void Nudge()
         {
+            if (interactionEnabled || paused) return;
             if (SystemParameters.ClientAreaAnimation)
             {
                 var beat = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(900) };
@@ -326,7 +337,8 @@ internal sealed partial class DesktopPetWindow : Window
     internal void ReturnFromTray()
     {
         timer.Start();
-        if (resumeFromTray && !paused && HasEnabledMotion) elapsed.Start();
+        if (interaction.Waiting) interaction.DiscardInput(SessionActivity.Read());
+        else if (resumeFromTray && !paused && HasEnabledMotion) elapsed.Start();
         resumeFromTray = false;
     }
 
@@ -335,11 +347,13 @@ internal sealed partial class DesktopPetWindow : Window
         var workspace = ReadWorkspace();
         var settings = WorkspaceSettings.Load(workspace);
         SetShufflePreference(settings.ShuffleMotions);
+        bool interactionChanged = interactionEnabled != settings.Interaction;
+        interactionEnabled = settings.Interaction;
         ApplyPlaybackSpeed(settings.AnimationSpeed);
         ApplyTopmost(settings.PetTopmost);
         string desired = settings.Active;
         if (desired != active?.Id || (root != Assets && File.GetLastWriteTimeUtc(Path.Combine(root, "pet.json")) != loadedManifestUtc)) SelectFromStore(desired, workspace);
-        else ApplyMotionSettings(workspace);
+        else ApplyMotionSettings(workspace, interactionChanged);
         var favorites = settings.Favorites?.OfType<JsonObject>()
             .Select(DesktopControls.Favorite.FromSettings)
             .Where(item => item.Kind is "site" or "app" && item.Title.Length > 0 && item.Target.Length > 0)

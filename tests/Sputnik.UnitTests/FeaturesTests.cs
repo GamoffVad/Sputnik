@@ -117,6 +117,34 @@ public sealed class FeaturesTests : IDisposable
     }
 
     [Fact]
+    public void DataTransfer_RestoresInteractionAndShuffleWithoutResettingOlderSettings()
+    {
+        var source = new WorkspaceStore(tempDir);
+        source.UpdateWorkspace(settings =>
+        {
+            settings["interaction"] = false;
+            settings["shuffleMotions"] = true;
+        });
+        var package = new DataTransfer(tempDir).Create("settings");
+        string peer = Directory.CreateDirectory(Path.Combine(tempDir, "other")).FullName;
+        var transfer = new DataTransfer(peer);
+        transfer.Import(package);
+        var path = Path.Combine(peer,"workspace.json");
+        JsonObject Read() => JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.False(Read()["interaction"]!.GetValue<bool>());
+        Assert.True(Read()["shuffleMotions"]!.GetValue<bool>());
+        var settings = package["data"]!["workspace"]!.AsObject();
+        settings.Remove("interaction");
+        settings["shuffleMotions"] = false;
+        transfer.Import(package);
+        Assert.False(Read()["interaction"]!.GetValue<bool>());
+        Assert.False(Read()["shuffleMotions"]!.GetValue<bool>());
+        settings["interaction"] = "false";
+        Assert.Throws<InvalidOperationException>(() => transfer.Import(package));
+        Assert.False(Read()["interaction"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public void DataTransfer_RejectsNativeOverwriteAndCachesUnchangedSync()
     {
         var store = new WorkspaceStore(tempDir);

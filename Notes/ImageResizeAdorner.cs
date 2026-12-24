@@ -38,6 +38,7 @@ internal sealed class ImageResizeAdorner : Adorner
             image.Width = width;
             image.Height = width * ratio;
             if (image.Parent is BlockUIContainer { Parent: Floater floater }) floater.Width = width;
+            if (image.Parent is Grid { Parent: BlockUIContainer { Parent: Floater restored } }) restored.Width = width;
             changed();
             e.Handled = true;
         };

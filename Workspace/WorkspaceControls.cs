@@ -56,6 +56,25 @@ internal static class WorkspaceControls
     internal static void Field(Panel panel, string label, FrameworkElement input) =>
         panel.Children.Add(Labeled(label, input));
 
+    internal static void EmptyHint(Panel panel, string glyph, string title, string detail)
+    {
+        var row = new DockPanel { Margin = new Thickness(0, 10, 0, 6) };
+        var icon = DesktopControls.Glyph(glyph);
+        icon.Width = icon.Height = 18;
+        var badge = new Border { Child = icon, Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 10, 0) };
+        badge.UseTheme(Border.BackgroundProperty, "Selected");
+        row.Children.Add(badge);
+        var labels = new StackPanel();
+        var heading = Text(title, size: 13);
+        heading.FontWeight = FontWeights.SemiBold;
+        heading.Margin = new Thickness(0, 0, 0, 2);
+        labels.Children.Add(heading);
+        labels.Children.Add(Text(detail, "Muted", 12));
+        row.Children.Add(labels);
+        panel.Children.Add(row);
+    }
+
     internal static void Row(Panel panel, params FrameworkElement[] fields)
     {
         var row = new Grid();

@@ -128,8 +128,8 @@ internal sealed class NotesListScreen(IWorkspaceHost host) : ToolScreen(host)
             }
             if (n == 0)
             {
-                var empty = Text(all.Count == 0 ? "Здесь будут ваши заметки.\nСоздайте первую кнопкой +." : "Ничего не найдено.\nПопробуйте другое слово или очистите поиск.", "Muted", 13);
-                empty.Margin = new Thickness(2, 18, 2, 0); list.Children.Add(empty);
+                if (all.Count == 0) EmptyHint(list, "note", "Заметок пока нет", "Нажмите «+», чтобы создать заметку.");
+                else EmptyHint(list, "note", "Ничего не найдено", "Попробуйте другое слово или очистите поиск.");
             }
         }
         void Refresh()

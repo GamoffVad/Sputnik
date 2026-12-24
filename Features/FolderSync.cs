@@ -17,7 +17,11 @@ internal sealed class FolderSync(string directory)
             JsonArray array => new JsonArray(array.Select(Sorted).ToArray()),
             _ => value?.DeepClone()
         };
+#if NET40
+        return Sorted(node)?.CanonicalJson() ?? "null";
+#else
         return Sorted(node)?.ToJsonString() ?? "null";
+#endif
     }
     private static string Hash(JsonNode? node)
     {

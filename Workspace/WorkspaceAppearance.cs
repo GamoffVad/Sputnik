@@ -199,7 +199,7 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
             slider.ValueChanged += (_, _) => ScheduleSave();
         foreach (var input in new[] { background, surface, accent })
             input.TextChanged += (_, _) => ScheduleSave();
-        footer.Children.Add(Actions(IconAction("Сбросить", "M2 2V6H6 M2 6A6 6 0 1 1 2 11", () =>
+        var reset = IconAction("Сбросить", "M2 2V6H6 M2 6A6 6 0 1 1 2 11", () =>
         {
             autosave.Stop();
             pending = false;
@@ -210,7 +210,9 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
             }, true);
             previewing = false;
             OpenSection("theme");
-        }), IconAction("Импорт и экспорт", "M3 1H10L14 5V15H3Z M10 1V5H14 M5 10H11 M8 7V13", () => Host.Screen<DataFilesScreen>().Show(""))));
+        });
+        var transfer = IconAction("Импорт и экспорт", "M3 1H10L14 5V15H3Z M10 1V5H14 M5 10H11 M8 7V13", () => Host.Screen<DataFilesScreen>().Show(""));
+        footer.Children.Add(Actions(WorkspaceUi.WithCaption(reset, "Сбросить"), WorkspaceUi.WithCaption(transfer, "Импорт и экспорт")));
         footer.Children.Add(Text("Изменения сохраняются автоматически", "Muted", 11));
         footer.Children.Add(status);
     }

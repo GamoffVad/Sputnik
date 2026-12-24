@@ -70,7 +70,7 @@ internal sealed class DataFilesScreen(IWorkspaceHost host) : WorkspaceScreen(hos
         var transfer = new DataTransfer(DataDirectory);
         var package = transfer.Read(kind, path);
         Desktop?.FlushNotes();
-        bool reopenNotes = kind == "notes" && Desktop?.PrepareNotesImport() == true;
+        var reopenNotes = kind == "notes" ? Desktop?.PrepareNotesImport() ?? NoteMode.Hidden : NoteMode.Hidden;
         DataTransfer.Result? result = null;
         try
         {

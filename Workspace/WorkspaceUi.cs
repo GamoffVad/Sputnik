@@ -48,11 +48,39 @@ internal static class WorkspaceUi
         }
     }
 
-    // Hints inside empty fields: indented from the left edge and quieter than the muted label colour.
+    internal static Button CloseButton(string label)
+    {
+        var close = IconButton(label, "M4 4 L12 12 M12 4 L4 12");
+        close.SetResourceReference(FrameworkElement.StyleProperty, "SputnikCloseButton");
+        close.ClearValue(FrameworkElement.WidthProperty);
+        close.ClearValue(FrameworkElement.HeightProperty);
+        close.ClearValue(Control.PaddingProperty);
+        var glyph = (Path)close.Content;
+        glyph.Width = glyph.Height = 12;
+        return close;
+    }
+
+    // Keep the full accessible name, even when the visible caption is shorter.
+    internal static Button WithCaption(Button button, string caption)
+    {
+        var icon = (FrameworkElement)button.Content;
+        button.Content = null;
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        icon.Margin = new Thickness(0, 0, 6, 0);
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        row.Children.Add(icon);
+        row.Children.Add(new TextBlock { Text = caption, VerticalAlignment = VerticalAlignment.Center });
+        button.Content = row;
+        button.Width = double.NaN;
+        button.Padding = new Thickness(9, 0, 9, 0);
+        return button;
+    }
+
+    // Keep hints legible in both light and dark pet themes.
     internal static void SoftenPlaceholder(FrameworkElement hint, double extraLeft = 2)
     {
         hint.Margin = new Thickness(hint.Margin.Left + extraLeft, hint.Margin.Top, hint.Margin.Right, hint.Margin.Bottom);
-        hint.Opacity = .55;
+        hint.Opacity = 1;
     }
 
     internal static TextBox MessageText(string text)

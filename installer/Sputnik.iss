@@ -7,7 +7,14 @@
 #ifndef InstallerOutput
   #error InstallerOutput must point to the destination directory
 #endif
+#ifdef Universal
+  #ifndef PrerequisiteDir
+    #error PrerequisiteDir must contain the signed .NET 4 offline packages
+  #endif
+  #define HasFramework
+#endif
 #ifdef LegacyArchitecture
+  #define HasFramework
   #ifndef NetFrameworkInstaller
     #error NetFrameworkInstaller must point to the .NET Framework offline installer
   #endif
@@ -50,7 +57,12 @@ DisableDirPage=auto
 UsePreviousAppDir=yes
 AlwaysShowDirOnReadyPage=yes
 PrivilegesRequired=lowest
-#ifdef LegacyArchitecture
+#ifdef Universal
+SetupArchitecture=x86
+ArchitecturesAllowed=x86compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+MinVersion=6.1
+#elif defined(LegacyArchitecture)
   #if LegacyArchitecture == "x86"
 ArchitecturesAllowed=x86compatible and not x64compatible
   #else
@@ -72,7 +84,9 @@ RestartApplications=no
 ChangesAssociations=yes
 UninstallDisplayIcon={app}\Sputnik.exe
 OutputDir={#InstallerOutput}
-#ifdef LegacyArchitecture
+#ifdef Universal
+OutputBaseFilename=SputnikSetup-{#AppVersion}-windows-universal
+#elif defined(LegacyArchitecture)
   #ifdef Windows8PublishDir
 OutputBaseFilename=SputnikSetup-{#AppVersion}-win8-win10-{#LegacyArchitecture}
   #else
@@ -109,7 +123,7 @@ russian.OpenLogs=Журналы установки
 english.OpenLogs=Setup logs
 russian.Running=Закройте питомца через пункт «Закрыть питомца» в его меню, затем повторите установку. Журнал находится в %1.
 english.Running=Choose Quit pet from the pet menu, then run setup again. The log is in %1.
-#ifdef LegacyArchitecture
+#ifdef HasFramework
 russian.InstallingFramework=Установка .NET Framework %1…
 english.InstallingFramework=Installing .NET Framework %1…
 russian.FrameworkFailed=Не удалось установить .NET Framework %1 (код %2). Проверьте обновления Windows и журналы в %3.
@@ -119,7 +133,17 @@ english.FrameworkRestart=Restart Windows to finish installing .NET Framework %1,
 #endif
 
 [Files]
-#ifdef Windows8PublishDir
+#ifdef Universal
+Source: "{#PrerequisiteDir}\dotNetFx40_Full_x86_x64.exe"; Flags: dontcopy nocompression
+Source: "{#PrerequisiteDir}\NDP40-KB2468871-v2-x86.exe"; Flags: dontcopy nocompression
+Source: "{#PrerequisiteDir}\NDP40-KB2468871-v2-x64.exe"; Flags: dontcopy nocompression
+; Keep one copy of the bundled art. Select exactly one runtime and CPU.
+Source: "{#PublishDir}\net40-x86\*"; DestDir: "{app}"; Excludes: "*.pdb,wwwroot\*"; Flags: ignoreversion recursesubdirs solidbreak; Check: (not UseModern) and (not UseX64)
+Source: "{#PublishDir}\net40-x64\*"; DestDir: "{app}"; Excludes: "*.pdb,wwwroot\*"; Flags: ignoreversion recursesubdirs solidbreak; Check: (not UseModern) and UseX64
+Source: "{#PublishDir}\modern-x86\*"; DestDir: "{app}"; Excludes: "*.pdb,wwwroot\*"; Flags: ignoreversion recursesubdirs solidbreak; Check: UseModern and (not UseX64)
+Source: "{#PublishDir}\modern-x64\*"; DestDir: "{app}"; Excludes: "*.pdb,wwwroot\*"; Flags: ignoreversion recursesubdirs solidbreak; Check: UseModern and UseX64
+Source: "{#PublishDir}\net40-x86\wwwroot\*"; DestDir: "{app}\wwwroot"; Flags: ignoreversion recursesubdirs createallsubdirs solidbreak
+#elif defined(Windows8PublishDir)
 Source: "{#Windows8FrameworkInstaller}"; DestName: "NetFramework461Setup.exe"; Flags: dontcopy
 Source: "{#NetFrameworkInstaller}"; DestName: "NetFramework462Setup.exe"; Flags: dontcopy solidbreak
 ; Only the binaries differ. Store the large pet assets just once.
@@ -135,6 +159,16 @@ Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: ignorever
 #endif
 
 [InstallDelete]
+#ifdef Universal
+Type: files; Name: "{app}\Sputnik.Transport.exe"; Check: UseModern
+Type: files; Name: "{app}\Sputnik.exe.config"; Check: UseModern
+Type: files; Name: "{app}\Microsoft.Threading.Tasks.dll"; Check: UseModern
+Type: files; Name: "{app}\Microsoft.Threading.Tasks.Extensions.dll"; Check: UseModern
+Type: files; Name: "{app}\Microsoft.Threading.Tasks.Extensions.Desktop.dll"; Check: UseModern
+Type: files; Name: "{app}\System.Net.Http.Primitives.dll"; Check: UseModern
+Type: files; Name: "{app}\System.Net.Http.Extensions.dll"; Check: UseModern
+Type: files; Name: "{app}\System.Net.Http.WebRequest.dll"; Check: UseModern
+#endif
 Type: files; Name: "{app}\wwwroot\assets\hudi.png"
 Type: files; Name: "{app}\Microsoft.Web.WebView2.*.dll"
 Type: files; Name: "{app}\WebView2Loader.dll"
@@ -173,17 +207,21 @@ const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppKey}_is1';
   PetMutex = 'Local\Sputnik.Desktop';
-#ifdef LegacyArchitecture
+#ifdef HasFramework
   FrameworkKey = 'Software\Microsoft\NET Framework Setup\NDP\v4\Full';
 #endif
 
 var
   LogFolder, PersistentLog: String;
   FilesInstalled: Boolean;
-#ifdef LegacyArchitecture
+#ifdef HasFramework
   FrameworkPage: TOutputMarqueeProgressWizardPage;
   FrameworkVersion, FrameworkSetupFile: String;
+  #ifdef Universal
+  CheckingUpdate: Boolean;
+  #else
   MinimumRelease: Cardinal;
+  #endif
 #endif
 
 function OpenEvent(DesiredAccess: LongWord; InheritHandle: Boolean; Name: String): THandle;
@@ -205,6 +243,37 @@ begin
     SaveStringsToUTF8File(PersistentLog, Lines, True);
   end;
 end;
+
+#ifdef Universal
+function UseX64: Boolean;
+begin
+  Result := IsX64Compatible;
+end;
+
+function UseModern: Boolean;
+var
+  Version: TWindowsVersion;
+begin
+  GetWindowsVersionEx(Version);
+  Result := (Version.Major > 10) or ((Version.Major = 10) and (Version.Build >= 17763));
+end;
+
+procedure SelectFrameworkPackage(Update: Boolean);
+begin
+  CheckingUpdate := Update;
+  if Update then
+  begin
+    FrameworkVersion := '4.0 (KB2468871)';
+    if UseX64 then FrameworkSetupFile := 'NDP40-KB2468871-v2-x64.exe'
+    else FrameworkSetupFile := 'NDP40-KB2468871-v2-x86.exe';
+  end
+  else
+  begin
+    FrameworkVersion := '4.0';
+    FrameworkSetupFile := 'dotNetFx40_Full_x86_x64.exe';
+  end;
+end;
+#endif
 
 #ifdef Windows8PublishDir
 function IsWindows8: Boolean;
@@ -234,7 +303,13 @@ begin
   else
     LogFolder := ExtractFileDir(ExpandConstant('{log}'));
   WriteInstallLog('Sputnik {#AppVersion} setup started. Detailed log: ' + ExpandConstant('{log}'));
-#ifdef LegacyArchitecture
+#ifdef Universal
+  SelectFrameworkPackage(False);
+  if UseX64 then WriteInstallLog('Selected architecture: x64')
+  else WriteInstallLog('Selected architecture: x86');
+  if UseModern then WriteInstallLog('Selected runtime: self-contained .NET 10')
+  else WriteInstallLog('Selected runtime: .NET Framework 4 with KB2468871 or later');
+#elif defined(LegacyArchitecture)
   #ifdef Windows8PublishDir
   if IsWindows8 then
   begin
@@ -278,7 +353,7 @@ begin
   LogsButton.Anchors := [akLeft, akBottom];
   LogsButton.Caption := CustomMessage('OpenLogs');
   LogsButton.OnClick := @OpenLogs;
-#ifdef LegacyArchitecture
+#ifdef HasFramework
   FrameworkPage := CreateOutputMarqueeProgressPage(FmtMessage(CustomMessage('InstallingFramework'), [FrameworkVersion]), '');
 #endif
 end;
@@ -303,12 +378,59 @@ begin
 #endif
 end;
 
-#ifdef LegacyArchitecture
+#ifdef HasFramework
+#ifdef Universal
+{ The signed .NET 4 and KB2468871-v2 packages list these product and patch
+  GUIDs in ParameterInfo.xml. Some machines keep only the MSI patch record. }
+function ReadPatchInfo(Patch, Product: String; UserSid, Context: Cardinal;
+  PropertyName, Value: String; var Count: Cardinal): Cardinal;
+  external 'MsiGetPatchInfoExW@msi.dll stdcall setuponly';
+
+function FrameworkUpdateApplied: Boolean;
+var
+  Patch, Product, State: String;
+  Count: Cardinal;
+begin
+  if UseX64 then
+  begin
+    Patch := '{29C7BE97-DE59-37A2-A687-2ADD5321948A}';
+    Product := '{F5B09CFD-F0B2-36AF-8DF4-1DF6B63FC7B4}';
+  end
+  else
+  begin
+    Patch := '{5E9CF3A4-ADB3-3080-A8BF-976A28340758}';
+    Product := '{3C3901C5-3455-3E0A-A214-0B093A5070A6}';
+  end;
+  Count := 16;
+  SetLength(State, Count);
+  { MSIINSTALLCONTEXT_MACHINE. States 1 and 2 mean applied and superseded. }
+  Result := ReadPatchInfo(Patch, Product, 0, 4, 'State', State, Count) = 0;
+  if Result then
+  begin
+    SetLength(State, Count);
+    Result := (State = '1') or (State = '2');
+  end;
+end;
+#endif
+
 function FrameworkInstalled: Boolean;
 var
   Release: Cardinal;
 begin
+#ifdef Universal
+  { Framework 4.0 has no Release value. 4.5 and all in-place upgrades
+    already include the portable library support from KB2468871. }
+  Result := RegQueryDWordValue(HKLM32, FrameworkKey, 'Release', Release) and (Release >= 378389);
+  if Result then Exit;
+  if CheckingUpdate then
+    Result := RegKeyExists(HKLM32, 'Software\Microsoft\Updates\Microsoft .NET Framework 4 Client Profile\KB2468871') or
+              RegKeyExists(HKLM32, 'Software\Microsoft\Updates\Microsoft .NET Framework 4 Extended\KB2468871') or
+              FrameworkUpdateApplied
+  else
+    Result := RegQueryDWordValue(HKLM32, FrameworkKey, 'Install', Release) and (Release = 1);
+#else
   Result := RegQueryDWordValue(HKLM32, FrameworkKey, 'Release', Release) and (Release >= MinimumRelease);
+#endif
 end;
 
 function EnsureFramework(var NeedsRestart: Boolean): String;
@@ -326,6 +448,10 @@ begin
   FrameworkLog := ChangeFileExt(PersistentLog, '.framework.html');
   if PersistentLog = '' then
     FrameworkLog := AddBackslash(LogFolder) + 'Sputnik-NetFramework.html';
+#ifdef Universal
+  if CheckingUpdate then FrameworkLog := ChangeFileExt(FrameworkLog, '.KB2468871.html');
+  FrameworkPage.SetText(FmtMessage(CustomMessage('InstallingFramework'), [FrameworkVersion]), '');
+#endif
   WriteInstallLog('Installing bundled .NET Framework ' + FrameworkVersion + '. Log: ' + FrameworkLog);
   FrameworkPage.Show;
   try
@@ -363,7 +489,17 @@ begin
     Result := FmtMessage(CustomMessage('ExistingLocation'), [Location]);
   WriteInstallLog('Selected installation folder: ' + WizardDirValue);
   if Result <> '' then WriteInstallLog(Result);
-#ifdef LegacyArchitecture
+#ifdef Universal
+  if Result <> '' then Exit;
+  if not UseModern then
+  begin
+    SelectFrameworkPackage(False);
+    Result := EnsureFramework(NeedsRestart);
+    if Result <> '' then Exit;
+    SelectFrameworkPackage(True);
+    Result := EnsureFramework(NeedsRestart);
+  end;
+#elif defined(LegacyArchitecture)
   if Result <> '' then Exit;
   Result := EnsureFramework(NeedsRestart);
 #endif

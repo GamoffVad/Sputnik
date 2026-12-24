@@ -95,7 +95,7 @@ internal static class NoteSnapping
                 const int wmCancelMode = 0x001F;
                 if (message == wmExitSizeMove || message == wmCancelMode) EndDrag();
                 if (message != wmMoving || lParam == IntPtr.Zero) return IntPtr.Zero;
-                var moving = Marshal.PtrToStructure<Bounds>(lParam);
+                var moving = (Bounds)Marshal.PtrToStructure(lParam, typeof(Bounds))!;
                 var proposed = moving;
                 if (mouseDrag && GetCursorPos(out var cursor))
                 {

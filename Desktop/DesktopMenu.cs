@@ -10,7 +10,7 @@ internal sealed partial class DesktopControls
 {
     private static readonly (string Title, string Action, string Icon, string Hint)[] Entries =
     [
-        ("Быстрый чат", "quick", "chat", "3 клика"),
+        ("Быстрый чат", "quick", "quick", "3 клика"),
         ("Открыть чат", "chat", "chat", ""),
         ("Заметки", "notes", "note", "Ctrl + 2 клика"),
         ("Сайты и программы", "favorites", "link", ""),
@@ -27,12 +27,23 @@ internal sealed partial class DesktopControls
             ("Каналы отправки", "sharing"), ("Инструкция", "guide"), ("Все заметки", "note-list"), ("Памятные даты", "dates"), ("Календарь", "calendar"), ("Не беспокоить", "notifications"),
             ("Быстрые команды", "commands"), ("Фокус", "focus"), ("Профили", "profiles"), ("Синхронизация", "sync"), ("Модули", "modules") });
 
-    public void ShowMenu(string name, bool notesVisible = false)
+    public void ShowMenu(string name, NoteMode notesMode = NoteMode.Hidden)
     {
         CloseMenu();
+        menu = CreateMenu(name, notesMode);
+        PositionPanel(menu, "context");
+        menu.Show();
+        WatchOutside();
+    }
+
+    private Window CreateMenu(string name, NoteMode notesMode)
+    {
         var stack = new StackPanel();
+        KeyboardNavigation.SetDirectionalNavigation(stack, KeyboardNavigationMode.Cycle);
         stack.Children.Add(AppVersion.MenuLabel());
-        menuTitle = new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(10, 3, 8, 5) };
+        menuTitle = new TextBlock { Text = name, FontSize = 14, FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(9, 0, 9, 5) };
+        menuTitle.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("Text") { Source = menuTitle });
         menuTitle.UseTheme(TextBlock.ForegroundProperty, "Accent");
         stack.Children.Add(menuTitle);
 
@@ -41,7 +52,7 @@ internal sealed partial class DesktopControls
             if (index is 6 or 7)
             {
                 var divider = new Border { Height = 1, Margin = new Thickness(9, 3, 9, 3) };
-                divider.UseTheme(Border.BackgroundProperty, "Edge");
+                divider.UseTheme(Border.BackgroundProperty, "Line");
                 stack.Children.Add(divider);
             }
             var (label, action, icon, hint) = Entries[index];
@@ -53,30 +64,29 @@ internal sealed partial class DesktopControls
             mark.HorizontalAlignment = HorizontalAlignment.Left;
             mark.Width = mark.Height = 15;
             row.Children.Add(mark);
-            var caption = new TextBlock { Text = label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var caption = new TextBlock { Text = label, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             caption.UseTheme(TextBlock.ForegroundProperty, "Ink");
             Grid.SetColumn(caption, 1);
             row.Children.Add(caption);
             var status = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
             Grid.SetColumn(status, 2);
             row.Children.Add(status);
-            var shortcut = new TextBlock { Text = hint, FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+            var shortcut = new TextBlock { Text = hint, FontSize = action == "settings" ? 16 : 11, VerticalAlignment = VerticalAlignment.Center };
             shortcut.UseTheme(TextBlock.ForegroundProperty, "Muted");
             status.Children.Add(shortcut);
-            if (action == "notes")
-            {
-                notesCheck = new TextBlock { FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
-                notesCheck.UseTheme(TextBlock.ForegroundProperty, "Accent");
-                SetNotesChecked(notesVisible);
-                status.Children.Add(notesCheck);
-            }
             var button = new Button
             {
-                Height = 24, MinHeight = 24, Content = row, Template = RowTemplate(), Cursor = Cursors.Hand,
+                Height = 25, MinHeight = 25, Content = row, Template = RowTemplate(), Cursor = Cursors.Hand,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
             };
             AutomationProperties.SetName(button, label);
             menuItems[action] = button;
+            if (action == "notes")
+            {
+                notesAction = shortcut;
+                shortcut.UseTheme(TextBlock.ForegroundProperty, "Accent");
+                SetNotesMode(notesMode);
+            }
             button.Click += (_, _) =>
             {
                 if (action == "exit")
@@ -96,28 +106,21 @@ internal sealed partial class DesktopControls
         var content = new Grid();
         content.Children.Add(new Viewbox { Child = stack, StretchDirection = StretchDirection.DownOnly,
             VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(4) });
-        var dismiss = new Button
-        {
-            Width = 24, Height = 24, MinHeight = 24, Content = "×", FontSize = 14, ToolTip = "Закрыть меню", TabIndex = 0,
-            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top,
-            Template = RowTemplate(), Cursor = Cursors.Hand, HorizontalContentAlignment = HorizontalAlignment.Center,
-            VerticalContentAlignment = VerticalAlignment.Center,
-        };
-        dismiss.UseTheme(Control.ForegroundProperty, "Ink");
-        AutomationProperties.SetName(dismiss, "Закрыть меню");
+        var dismiss = WorkspaceUi.CloseButton("Закрыть меню");
+        dismiss.HorizontalAlignment = HorizontalAlignment.Right;
+        dismiss.VerticalAlignment = VerticalAlignment.Top;
+        dismiss.Margin = new Thickness(0, 3, 3, 0);
         dismiss.Click += (_, _) => CloseMenu();
         content.Children.Add(dismiss);
         var frame = new Border { Child = content, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10) };
         frame.UseTheme(Border.BackgroundProperty, "Surface");
         frame.UseTheme(Border.BorderBrushProperty, "Edge");
-        menu = FloatingWindow(frame, contextSize.Width, contextSize.Height, activate: true);
-        menu.MinWidth = 180;
-        menu.MinHeight = 180;
-        menu.UseTheme(Window.FontFamilyProperty, "Font");
-        menu.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) CloseMenu(); };
-        PositionPanel(menu, "context");
-        menu.Show();
-        WatchOutside();
+        var window = FloatingWindow(frame, contextSize.Width, contextSize.Height, activate: true);
+        window.MinWidth = 180;
+        window.MinHeight = 180;
+        window.UseTheme(Window.FontFamilyProperty, "Font");
+        window.PreviewKeyDown += (_, args) => { if (args.Key == Key.Escape) CloseMenu(); };
+        return window;
     }
 
     internal void CloseMenu()
@@ -126,18 +129,23 @@ internal sealed partial class DesktopControls
         menu = null;
         menuItems.Clear();
         menuTitle = null;
-        notesCheck = null;
+        notesAction = null;
         openMenu?.Close();
         StopWatchingWhenIdle();
     }
 
-    public void SetNotesChecked(bool visible)
+    public void SetNotesMode(NoteMode mode)
     {
-        if (notesCheck is not null)
+        if (notesAction is null || !menuItems.TryGetValue("notes", out var button)) return;
+        var (label, action) = mode switch
         {
-            notesCheck.Text = "✓";
-            notesCheck.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
-        }
+            NoteMode.Visible => ("Поверх окон", "Показать открытые заметки поверх всех окон"),
+            NoteMode.AboveWindows => ("Скрыть", "Скрыть заметки"),
+            _ => ("Показать", "Показать заметки")
+        };
+        notesAction.Text = label;
+        button.ToolTip = action + "\nCtrl + двойной щелчок по питомцу";
+        AutomationProperties.SetHelpText(button, action);
     }
 
     public void SetPetName(string name)
@@ -180,17 +188,20 @@ internal sealed partial class DesktopControls
         var size = section switch
         {
             "context" => (contextSize.Width, contextSize.Height),
-            "calendar" => (520d, 510d),
-            "tools" or "note-list" or "dates" or "notifications" or "commands" or "focus" or "profiles" or "sync" or "modules" => (450d, 450d),
-            "motion" => (400d, Math.Min(438d, 140d + 33d * Math.Max(1, (pet as DesktopPetWindow)?.AnimationCount ?? 0))),
-            "manage" => (378d, 332d),
-            "theme" => (378d, 432d),
-            "pets" => (410d, 480d),
+            "tools" => (392d, 368d),
+            "calendar" or "dates" or "commands" or "modules" => (384d, 308d),
+            "note-list" or "profiles" or "focus" => (392d, 352d),
+            "notifications" => (392d, 404d),
+            "sync" => (424d, 374d),
+            "motion" => (384d, Math.Min(384d, 196d + 40d * Math.Max(1, (pet as DesktopPetWindow)?.AnimationCount ?? 0))),
+            "manage" => (364d, 288d),
+            "theme" => (378d, 402d),
+            "pets" => (388d, 426d),
             "favorites" => (428d, 370d),
-            "model" => (410d, 360d),
+            "model" => (382d, 338d),
             "reminders" => (376d, 242d),
             "sharing" => (404d, 324d),
-            "guide" => (450d, 520d),
+            "guide" => (408d, 400d),
             "chat" => ChatScreen.SavedSize(new WorkspaceStore(App.DataDirectory)) is { } chat ? (chat.Width, chat.Height) : (360d, 350d),
             _ => (420d, 394d),
         };

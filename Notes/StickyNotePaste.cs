@@ -7,7 +7,7 @@ namespace Sputnik;
 // structured blocks instead of flattening everything into plain paragraphs.
 internal static class StickyNotePaste
 {
-    private const int MaxChars = 100_000, MaxCells = 2000, MaxColumns = 30;
+    internal const int MaxChars = 100_000;
 
     private static readonly Regex HtmlTable = new(@"<table[\s>]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex HtmlPre = new(@"<pre[\s>]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
@@ -29,6 +29,19 @@ internal static class StickyNotePaste
             return [Code(text)];
         if (ParseTable(text, htmlTable) is { } table) return [table];
         return LooksLikeCode(text) ? [Code(text)] : null;
+    }
+
+    // Inside a table a single spreadsheet row or column is useful too.
+    // Plain multiline prose stays in one cell unless the source marks it as a table.
+    internal static StickyNoteContent.BlockData? Cells(string? text, string? html)
+    {
+        if (string.IsNullOrEmpty(text) || text!.Length > MaxChars) return null;
+        text = text.Replace("\r\n", "\n").Replace('\r', '\n');
+        if (text.EndsWith("\n", StringComparison.Ordinal)) text = text[..^1];
+        bool spreadsheet = html is not null && HtmlTable.IsMatch(Fragment(html));
+        if (!spreadsheet && MdSeparator.IsMatch(text) && Markdown(text) is [{ Kind: "table" } markdown]) return markdown;
+        if (!spreadsheet && !text.Contains('\t')) return null;
+        return ParseTable(text, spreadsheet, inCell: true);
     }
 
     private static readonly Regex MdSeparator = new(@"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$", RegexOptions.Multiline | RegexOptions.Compiled);
@@ -65,7 +78,7 @@ internal static class StickyNotePaste
         line = line.Trim();
         if (line.StartsWith("|", StringComparison.Ordinal)) line = line[1..];
         if (line.EndsWith("|", StringComparison.Ordinal) && !line.EndsWith("\\|")) line = line[..^1];
-        return line.Split('|').Select(cell => cell.Trim().Replace("\\|", "|")).ToList();
+        return Regex.Split(line, @"(?<!\\)\|").Select(cell => cell.Trim().Replace("\\|", "|")).ToList();
     }
 
     private static StickyNoteContent.BlockData[] Markdown(string text)
@@ -87,7 +100,7 @@ internal static class StickyNotePaste
                 int columns = rows[0].Count;
                 for (index += 2; index < lines.Length && lines[index].Contains('|') && lines[index].Trim().Length > 0; index++) rows.Add(MdRow(lines[index]));
                 index--;
-                if (columns > MaxColumns || rows.Count * columns > MaxCells) return [];
+                if (!NoteTable.Fits(rows.Count, columns)) return [];
                 var cells = rows.SelectMany((row, number) => Enumerable.Range(0, columns)
                     .Select(column => new[] { new StickyNoteContent.BlockData("text", MdInlines(column < row.Count ? row[column] : "", number == 0)) })).ToArray();
                 result.Add(new("table", Items: cells, Columns: columns));
@@ -116,7 +129,7 @@ internal static class StickyNotePaste
         return from >= 0 && to > from ? html[(from + start.Length)..to] : html;
     }
 
-    private static StickyNoteContent.InlineData[] Inlines(string text)
+    internal static StickyNoteContent.InlineData[] Inlines(string text)
     {
         var result = new List<StickyNoteContent.InlineData>();
         foreach (string line in text.Split('\n'))
@@ -130,14 +143,15 @@ internal static class StickyNotePaste
     private static StickyNoteContent.BlockData Code(string text) =>
         new("code", Inlines(text.Replace("\t", "    ")));
 
-    private static StickyNoteContent.BlockData? ParseTable(string text, bool lenient)
+    private static StickyNoteContent.BlockData? ParseTable(string text, bool lenient, bool inCell = false)
     {
         var rows = ParseTsv(text);
         int columns = rows.Max(row => row.Count);
-        if (columns < 2 || columns > MaxColumns || rows.Count * columns > MaxCells) return null;
-        if (!lenient && (rows.Count < 2 || rows.Any(row => row.Count != columns))) return null;
+        if (!NoteTable.Fits(rows.Count, columns)) return null;
+        if (columns < 2 && !(inCell && lenient && rows.Count > 1)) return null;
+        if (!lenient && ((!inCell && rows.Count < 2) || rows.Any(row => row.Count != columns))) return null;
         var cells = rows.SelectMany(row => row.Concat(Enumerable.Repeat("", columns - row.Count)))
-            .Select(value => new[] { new StickyNoteContent.BlockData("text", Inlines(value.Trim())) }).ToArray();
+            .Select(value => new[] { new StickyNoteContent.BlockData("text", Inlines(value)) }).ToArray();
         return new("table", Items: cells, Columns: columns);
     }
 

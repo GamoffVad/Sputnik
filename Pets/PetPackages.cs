@@ -158,7 +158,7 @@ internal static class PetPackages
         }
     }
 
-    private static (int Width, int Height) ExtractPng(IReadOnlyDictionary<string, ZipArchiveEntry> entries, string file, string workspace, string asset)
+    private static (int Width, int Height) ExtractPng(IDictionary<string, ZipArchiveEntry> entries, string file, string workspace, string asset)
     {
         if (!Regex.IsMatch(file, @"\A(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.png\z", RegexOptions.IgnoreCase) ||
             !entries.TryGetValue(file, out var image))

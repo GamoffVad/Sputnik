@@ -2,7 +2,9 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+#if !NET40
 using Renci.SshNet;
+#endif
 
 namespace Sputnik;
 
@@ -62,6 +64,9 @@ internal static class SftpSync
     // expected == null: accept any key and report it (first contact); otherwise it must match.
     internal static SftpClient Connect(SftpSettings settings, string? expected, out string fingerprint)
     {
+#if NET40
+        return new SftpClient(settings, expected, out fingerprint);
+#else
         string seen = "";
         bool mismatch = false;
         string login = settings.User.Trim();
@@ -88,8 +93,10 @@ internal static class SftpSync
         }
         fingerprint = seen;
         return client;
+#endif
     }
 
+#if !NET40
     private static Exception Translate(Exception error, bool mismatch, bool keyAuth = false)
     {
         if (mismatch)
@@ -102,6 +109,7 @@ internal static class SftpSync
             _ => error
         };
     }
+#endif
 
     private static string Root(SftpClient client, SftpSettings settings)
     {
@@ -175,6 +183,10 @@ internal static class SftpKeyInstall
     // Reads the server's host key without sending any credentials (the connection is refused on purpose).
     internal static string ProbeFingerprint(string host, int port)
     {
+#if NET40
+        using var transport = new NativeTransport();
+        return transport.Call<string>(new { op = "probe", host = host.Trim(), port });
+#else
         string seen = "";
         var info = new ConnectionInfo(host.Trim(), port, "probe", new PasswordAuthenticationMethod("probe", "probe")) { Timeout = TimeSpan.FromSeconds(15) };
         using var client = new SshClient(info);
@@ -182,12 +194,17 @@ internal static class SftpKeyInstall
         try { client.Connect(); } catch (Exception) { }
         if (seen.Length == 0) throw new InvalidOperationException("Не удалось подключиться к серверу. Проверьте адрес и порт.");
         return seen;
+#endif
     }
 
     // Logs in once with the password and appends the public key to authorized_keys.
     internal static void Install(string host, int port, string user, string password, string fingerprint, string publicKey)
     {
         if (publicKey.Any(c => c is '\'' or '\n' or '\r')) throw new InvalidOperationException("Недопустимый ключ.");
+#if NET40
+        using var transport = new NativeTransport();
+        transport.Call<bool>(new { op = "install", host = host.Trim(), port, user = user.Trim(), password, fingerprint, publicKey });
+#else
         bool mismatch = false;
         var info = new ConnectionInfo(host.Trim(), port, user.Trim(), new PasswordAuthenticationMethod(user.Trim(), password)) { Timeout = TimeSpan.FromSeconds(20) };
         using var client = new SshClient(info);
@@ -202,6 +219,7 @@ internal static class SftpKeyInstall
         var result = client.RunCommand(SshKeys.InstallCommand(publicKey));
         if (result.ExitStatus != 0)
             throw new InvalidOperationException("Не удалось добавить ключ на сервер: " + result.Error.Trim());
+#endif
     }
 }
 

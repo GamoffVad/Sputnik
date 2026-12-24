@@ -8,9 +8,16 @@ namespace Sputnik;
 
 internal sealed class NotePaperMargin : Control
 {
+    internal const double HoleRadius = 4.25;
+    internal IEnumerable<Point> HoleCenters()
+    {
+        for (double y = 20; y + HoleRadius + 10 <= ActualHeight; y += 48)
+            yield return new Point(ActualWidth / 2, y);
+    }
+
     internal NotePaperMargin()
     {
-        Width = 14;
+        Width = 24;
         IsHitTestVisible = Focusable = false;
         this.UseTheme(BackgroundProperty, "Surface");
         this.UseTheme(BorderBrushProperty, "Accent");
@@ -26,13 +33,34 @@ internal sealed class NotePaperMargin : Control
     protected override void OnRender(DrawingContext drawing)
     {
         base.OnRender(drawing);
-        const double outerRadius = 3.5;
-        var edge = (BorderBrush ?? Brushes.Transparent).CloneCurrentValue();
-        edge.Opacity *= .4;
-        var outline = new Pen(edge, .75);
-        double radius = outerRadius - outline.Thickness / 2;
-        for (double y = 20; y + outerRadius + 10 <= ActualHeight; y += 48)
-            drawing.DrawEllipse(Background, outline, new Point(ActualWidth / 2, y), radius, radius);
+        // A pressed-in paper rim catches light on its lower edge. The inner
+        // shadow is strongest at the top, with a little of the paper hue below.
+        var rim = new LinearGradientBrush(Color.FromArgb(95, 0, 0, 0), Color.FromArgb(210, 255, 255, 255),
+            new Point(.36, 0), new Point(.64, 1));
+        rim.GradientStops.Add(new GradientStop(Color.FromArgb(48, 0, 0, 0), .35));
+        rim.GradientStops.Add(new GradientStop(Color.FromArgb(92, 255, 255, 255), .67));
+        var inside = new RadialGradientBrush
+        {
+            Center = new Point(.56, .72), GradientOrigin = new Point(.56, .72),
+            RadiusX = .61, RadiusY = .72,
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(142, 0, 0, 0), 0),
+                new GradientStop(Color.FromArgb(150, 0, 0, 0), .55),
+                new GradientStop(Color.FromArgb(219, 0, 0, 0), 1)
+            }
+        };
+        rim.Freeze();
+        inside.Freeze();
+        // Blend the whole recess with the paper, keeping the margin rule independent.
+        drawing.PushOpacity(.45);
+        foreach (var center in HoleCenters())
+        {
+            drawing.DrawEllipse(rim, null, center, HoleRadius + 1, HoleRadius + 1);
+            drawing.DrawEllipse(Background, null, center, HoleRadius, HoleRadius);
+            drawing.DrawEllipse(inside, null, center, HoleRadius, HoleRadius);
+        }
+        drawing.Pop();
         drawing.PushOpacity(.55);
         drawing.DrawRectangle(BorderBrush, null, new Rect(ActualWidth - .5, 0, .5, ActualHeight));
         drawing.Pop();

@@ -66,10 +66,10 @@ internal sealed class ManageScreen(IWorkspaceHost host) : WorkspaceScreen(host)
         {
             var button = Button(title, open);
             button.Content = Content(title, detail, geometry, true);
-            button.MinHeight = 64;
-            button.Padding = new Thickness(10);
+            button.MinHeight = 50;
+            button.Padding = new Thickness(10, 6, 10, 6);
             button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            button.Margin = new Thickness(0, 0, 0, 8);
+            button.Margin = new Thickness(0, 0, 0, 6);
             button.UseTheme(Control.BackgroundProperty, "Field");
             AutomationProperties.SetName(button, title);
             page.Children.Add(button);

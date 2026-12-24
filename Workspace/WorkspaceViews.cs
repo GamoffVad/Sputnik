@@ -58,8 +58,8 @@ public partial class MainWindow
 
     private DockPanel Page(string title, UIElement? action = null, double titleSize = 22)
     {
-        var root = new DockPanel { Margin = new Thickness(10, 7, 10, 8) };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+        var root = new DockPanel { Margin = new Thickness(12, 6, 12, 10) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         if (action is not null)
         {
             if (action is FrameworkElement element)
@@ -70,7 +70,8 @@ public partial class MainWindow
             DockPanel.SetDock(action, Dock.Right);
             header.Children.Add(action);
         }
-        var heading = Text(title, "Ink", titleSize);
+        var heading = Text(title, "Ink", Math.Min(18, titleSize));
+        heading.VerticalAlignment = VerticalAlignment.Center;
         heading.FontWeight = FontWeights.SemiBold;
         AutomationProperties.SetName(heading, title);
         header.Children.Add(heading);

@@ -18,7 +18,13 @@ internal static class StickyNoteContent
             throw new InvalidOperationException("Недопустимая папка временных изображений.");
         if (Directory.Exists(target)) Directory.Delete(target, true);
     }
-    internal sealed record BlockData(string Kind, InlineData[]? Inlines = null, BlockData[][]? Items = null, bool Numbered = false, int Columns = 0);
+    internal sealed record BlockData(string Kind, InlineData[]? Inlines = null, BlockData[][]? Items = null, bool Numbered = false, int Columns = 0,
+#if NET40
+        [property: Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
+#else
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+#endif
+        double[]? ColumnWidths = null);
     internal sealed record InlineData(string Kind, string? Text = null, bool Bold = false, bool Italic = false,
         bool Underline = false, bool Strike = false, bool Checked = false, byte[]? Png = null, bool Mono = false, double? Size = null, double? Width = null);
 
@@ -62,14 +68,23 @@ internal static class StickyNoteContent
         return result.ToArray();
     }
 
-    private static BlockData ReadTable(Table table)
+    internal static TableCell? CellAt(TextPointer? position)
+    {
+        for (var element = position?.Parent as TextElement; element is not null; element = element.Parent as TextElement)
+            if (element is TableCell cell) return cell;
+        return null;
+    }
+
+    internal static BlockData ReadTable(Table table)
     {
         BlockData[] Empty() => [new("text", [])];
         var rows = table.RowGroups.SelectMany(group => group.Rows)
             .Select(row => row.Cells.Select(cell => Read(cell.Blocks) is { Length: > 0 } content ? content : Empty()).ToArray()).ToArray();
         int columns = Math.Max(1, rows.Select(row => row.Length).DefaultIfEmpty(1).Max());
         var cells = rows.SelectMany(row => row.Concat(Enumerable.Range(0, columns - row.Length).Select(_ => Empty()))).ToArray();
-        return new("table", Items: cells, Columns: columns);
+        var widths = table.Columns.Select(column => column.Width.Value).ToArray();
+        return new("table", Items: cells, Columns: columns,
+            ColumnWidths: NoteTable.ValidWidths(widths, columns) ? widths : null);
     }
 
     private static IEnumerable<InlineData> ReadInlines(InlineCollection inlines, bool mono = false, double? size = null)
@@ -93,10 +108,10 @@ internal static class StickyNoteContent
                 case LineBreak:
                     yield return new("line");
                     break;
-                case InlineUIContainer { Child: CheckBox check }:
+                case InlineUIContainer marker when CheckIn(marker) is { } check:
                     yield return new("check", Checked: check.IsChecked == true);
                     break;
-                case Floater { Blocks.FirstBlock: BlockUIContainer { Child: Image image } }:
+                case Floater { Blocks.FirstBlock: BlockUIContainer block } when EmbeddedImage(block.Child) is { } image:
                     yield return ReadImage(image);
                     break;
                 case InlineUIContainer { Child: Image image }:
@@ -123,9 +138,9 @@ internal static class StickyNoteContent
                 continue;
             }
 
-            if (block.Kind == "table" && block.Items is { Length: > 0 } cells && block.Columns > 0)
+            if (block.Kind == "table" && block.Items is { Length: > 0 } && block.Columns > 0)
             {
-                blocks.Add(WriteTable(cells, block.Columns, makeCheck));
+                blocks.Add(WriteTable(block, makeCheck));
                 continue;
             }
 
@@ -144,7 +159,7 @@ internal static class StickyNoteContent
                 switch (inline.Kind)
                 {
                     case "line": paragraph.Inlines.Add(new LineBreak()); break;
-                    case "check": paragraph.Inlines.Add(new InlineUIContainer(makeCheck(inline.Checked)) { BaselineAlignment = BaselineAlignment.TextBottom }); break;
+                    case "check": paragraph.Inlines.Add(CheckInline(makeCheck(inline.Checked))); break;
                     case "image" when inline.Png is not null: paragraph.Inlines.Add(ImageInline(inline.Png, null, inline.Width)); break;
                     case "run":
                         var run = new Run(inline.Text ?? "")
@@ -173,24 +188,14 @@ internal static class StickyNoteContent
         }
     }
 
-    private static Table WriteTable(BlockData[][] cells, int columns, Func<bool, CheckBox> makeCheck)
+    internal static Table WriteTable(BlockData block, Func<bool, CheckBox> makeCheck)
     {
+        var cells = block.Items!;
+        int columns = block.Columns;
         var table = new Table { CellSpacing = 0, FontSize = 13, Margin = new Thickness(0, 3, 0, 6), BorderThickness = new Thickness(1, 1, 0, 0) };
         table.SetResourceReference(Block.BorderBrushProperty, "ThemeEdge");
-        // Proportional columns keep the whole table inside the note instead of running past its edge.
-        static string TextOf(BlockData[] content) => string.Concat(content.Select(block =>
-            string.Concat(block.Inlines?.Select(inline => inline.Text + " ") ?? []) + (block.Items is null ? "" : string.Concat(block.Items.Select(TextOf)))));
-        for (int column = 0; column < columns; column++)
-        {
-            double weight = 4;
-            for (int index = column; index < cells.Length; index += columns)
-            {
-                string text = TextOf(cells[index]).Trim();
-                int word = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).Select(item => item.Length).DefaultIfEmpty(0).Max();
-                weight = Math.Max(weight, Math.Max(word + 1, Math.Min(text.Length, 28) * .55));
-            }
+        foreach (double weight in new NoteTable(block).Widths)
             table.Columns.Add(new TableColumn { Width = new GridLength(weight, GridUnitType.Star) });
-        }
         var group = new TableRowGroup();
         for (int start = 0; start < cells.Length; start += columns)
         {
@@ -201,6 +206,13 @@ internal static class StickyNoteContent
                 cell.SetResourceReference(Block.BorderBrushProperty, "ThemeEdge");
                 cell.SetResourceReference(TextElement.BackgroundProperty, start == 0 ? "ThemeCellHead" : "ThemeCell");
                 Write(cell.Blocks, cells[start + column], makeCheck);
+                if (cell.Blocks.Count == 0) cell.Blocks.Add(new Paragraph());
+                foreach (var paragraph in cell.Blocks.OfType<Paragraph>())
+                {
+                    paragraph.Margin = new Thickness(0);
+                    paragraph.LineHeight = double.NaN;
+                    paragraph.LineStackingStrategy = LineStackingStrategy.MaxHeight;
+                }
                 row.Cells.Add(cell);
             }
             group.Rows.Add(row);
@@ -224,7 +236,7 @@ internal static class StickyNoteContent
         return buffer.ToArray();
     }
 
-    public static Floater ImageInline(byte[] png, TextPointer? position = null, double? width = null)
+    private static Image CreateImage(byte[] png, double? width)
     {
         // WPF's restricted undo reader accepts standard Image/BitmapImage with
         // a URI, but cannot round-trip private decoders, streams or custom UI.
@@ -247,13 +259,54 @@ internal static class StickyNoteContent
             image.Height = image.Width * bitmap.PixelHeight / bitmap.PixelWidth;
         }
         System.Windows.Automation.AutomationProperties.SetName(image, "Изображение в заметке");
-        var block = new BlockUIContainer(image) { Margin = new Thickness(0), Padding = new Thickness(0) };
+        return image;
+    }
+
+    public static Floater ImageInline(byte[] png, TextPointer? position = null, double? width = null)
+    {
+        var image = CreateImage(png, width);
+        var block = new BlockUIContainer(image) { Margin = new Thickness(0), Padding = new Thickness(0), Tag = png };
         var floater = position is null ? new Floater(block) : new Floater(block, position);
         floater.HorizontalAlignment = HorizontalAlignment.Left;
         floater.Width = image.Width;
         floater.Padding = new Thickness(0);
         floater.Margin = new Thickness(0, 0, 8, 0);
         return floater;
+    }
+
+    internal static Image? EmbeddedImage(object? element) => element switch
+    {
+        Image image => image,
+        Grid { Children.Count: 1 } grid => grid.Children[0] as Image,
+        _ => null
+    };
+
+    internal static InlineUIContainer CheckInline(CheckBox check) =>
+        new(check) { Tag = check.IsChecked == true, BaselineAlignment = BaselineAlignment.TextBottom };
+
+    internal static CheckBox? CheckIn(InlineUIContainer marker) => marker.Child switch
+    {
+        CheckBox check => check,
+        Grid { Children.Count: 1 } host => host.Children[0] as CheckBox,
+        _ => null
+    };
+
+    internal static void RestoreControls(FlowDocument document, Func<bool, CheckBox> makeCheck, Action<CheckBox> reconnect)
+    {
+        // Some framework versions restore embedded UI as an empty Grid. The
+        // surrounding text element retained the data. Repopulate only the visual
+        // host, leaving the document and its undo/redo stacks untouched.
+        for (TextPointer? p = document.ContentStart; p is not null; p = p.GetNextContextPosition(LogicalDirection.Forward))
+        {
+            if (p.GetPointerContext(LogicalDirection.Forward) != TextPointerContext.EmbeddedElement) continue;
+            if (p.Parent is BlockUIContainer { Tag: byte[] png, Parent: Floater floater, Child: Grid { Children.Count: 0 } picture })
+                picture.Children.Add(CreateImage(png, floater.Width));
+            else if (p.Parent is InlineUIContainer { Tag: bool value } marker)
+            {
+                if (marker.Child is Grid { Children.Count: 0 } host) host.Children.Add(makeCheck(value));
+                else if (CheckIn(marker) is { } check) reconnect(check);
+            }
+        }
     }
 
     private static InlineData ReadImage(Image image) =>

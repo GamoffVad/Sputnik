@@ -12,6 +12,7 @@ internal sealed class WorkspaceSettings
         internal const string Active = "active";
         internal const string Favorites = "favorites";
         internal const string ShuffleMotions = "shuffleMotions";
+        internal const string Interaction = "interaction";
         internal const string AnimationSpeed = "animationSpeed";
         internal const string Themed = "themed";
         internal const string AppearanceMode = "appearanceMode";
@@ -32,6 +33,7 @@ internal sealed class WorkspaceSettings
     {
         internal const string Active = "klyaksa";
         internal const bool ShuffleMotions = true;
+        internal const bool Interaction = true;
         internal const double AnimationSpeed = 1;
         internal const double MinAnimationSpeed = .25;
         internal const double MaxAnimationSpeed = 2;
@@ -65,6 +67,7 @@ internal sealed class WorkspaceSettings
     internal string Active => raw[Keys.Active]?.ToString() ?? Defaults.Active;
     internal JsonArray? Favorites => raw[Keys.Favorites] as JsonArray;
     internal bool ShuffleMotions { get => Bool(Keys.ShuffleMotions, Defaults.ShuffleMotions); set => raw[Keys.ShuffleMotions] = value; }
+    internal bool Interaction { get => Bool(Keys.Interaction, Defaults.Interaction); set => raw[Keys.Interaction] = value; }
     internal double AnimationSpeed
     {
         get => Number(Keys.AnimationSpeed, Defaults.AnimationSpeed) is var rate && rate is >= Defaults.MinAnimationSpeed and <= Defaults.MaxAnimationSpeed ? rate : Defaults.AnimationSpeed;

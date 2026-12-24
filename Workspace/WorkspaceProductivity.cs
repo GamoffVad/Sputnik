@@ -65,12 +65,26 @@ internal sealed class ProductivityScreen(IWorkspaceHost host) : ToolScreen(host)
         var page = ToolPage("Фокус");
         var clock = new FocusClock(DataDirectory);
         var state = clock.Load();
-        var label = Text("", "Accent", 22);
-        var remaining = Text("", size: 36);
-        page.Children.Add(label);
-        page.Children.Add(remaining);
-        var actions = new WrapPanel();
-        page.Children.Add(actions);
+        var label = Text("", "Link", 13);
+        label.FontWeight = FontWeights.SemiBold;
+        var remaining = Text("", size: 32);
+        remaining.Typography.NumeralAlignment = FontNumeralAlignment.Tabular;
+        remaining.FontWeight = FontWeights.SemiBold;
+        var timer = new DockPanel();
+        var actions = new StackPanel { VerticalAlignment = VerticalAlignment.Center, MinWidth = 94 };
+        DockPanel.SetDock(actions, Dock.Right);
+        timer.Children.Add(actions);
+        var clockFace = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        clockFace.Children.Add(label);
+        clockFace.Children.Add(remaining);
+        var progress = Text("", "Muted", 12);
+        clockFace.Children.Add(progress);
+        timer.Children.Add(clockFace);
+        var card = new Border { Child = timer, CornerRadius = new CornerRadius(7), Padding = new Thickness(12, 8, 10, 8),
+            BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 8) };
+        card.UseTheme(Border.BackgroundProperty, "Field");
+        card.UseTheme(Border.BorderBrushProperty, "Stroke");
+        page.Children.Add(card);
         Button? startButton = null;
         void Refresh()
         {
@@ -79,6 +93,7 @@ internal sealed class ProductivityScreen(IWorkspaceHost host) : ToolScreen(host)
             label.Text = phase == "work" ? "Работа" : phase == "long" ? "Длинный перерыв" : "Перерыв";
             var span = TimeSpan.FromMilliseconds(clock.Remaining(DateTimeOffset.Now));
             remaining.Text = $"{(int)span.TotalMinutes:00}:{span.Seconds:00}";
+            progress.Text = "Завершено циклов: " + current["completed"];
             if (startButton is not null)
                 startButton.Content = current["running"]!.GetValue<bool>() ? "Пауза" : "Начать";
         }
@@ -90,16 +105,17 @@ internal sealed class ProductivityScreen(IWorkspaceHost host) : ToolScreen(host)
                 clock.Start(DateTimeOffset.Now);
             ShowFocus();
         }, true);
+        startButton.Margin = new Thickness(0, 0, 0, 5);
         actions.Children.Add(startButton);
         actions.Children.Add(Button("Сбросить", () => { clock.Reset(); ShowFocus(); }));
-        page.Children.Add(Text("Завершено рабочих интервалов: " + state["completed"], "Muted", 12));
         var work = Input("Работа, минут", state["work"]!.ToString(), 3);
         var rest = Input("Перерыв, минут", state["short"]!.ToString(), 3);
         var longer = Input("Длинный перерыв, минут", state["long"]!.ToString(), 3);
         var every = Input("После интервалов", state["every"]!.ToString(), 3);
         Row(page, Labeled("Работа, мин", work), Labeled("Перерыв, мин", rest));
-        Row(page, Labeled("Длинный, мин", longer), Labeled("Через интервалов", every));
-        var auto = new CheckBox { Content = "Автоматически начинать следующий этап", IsChecked = state["auto"]?.GetValue<bool>() == true };
+        Row(page, Labeled("Долгий отдых, мин", longer), Labeled("Каждые N циклов", every));
+        var auto = new CheckBox { Content = Text("Начинать следующий этап автоматически", size: 13),
+            IsChecked = state["auto"]?.GetValue<bool>() == true, Margin = new Thickness(0, 2, 0, 6) };
         page.Children.Add(auto);
         var status = Status();
         page.Children.Add(status);
@@ -120,28 +136,38 @@ internal sealed class ProductivityScreen(IWorkspaceHost host) : ToolScreen(host)
         var manager = new PersonalProfiles(DataDirectory);
         var value = manager.Load();
         var page = ToolPage("Профили");
-        page.Children.Add(Text("Профиль хранит свои заметки, задачи, избранное, сочетания клавиш, даты, напоминания и тихие часы. Питомец, чат и API остаются общими.", "Muted", 12));
+        page.Children.Add(Text("Заметки, задачи, избранное, горячие клавиши и напоминания зависят от профиля. Питомец, чат и API общие.", "Muted", 12));
         foreach (var item in value["items"]!.AsArray())
         {
             string id = item!["id"]!.ToString(), name = item["name"]!.ToString();
             bool active = id == value["active"]!.ToString();
-            var card = new StackPanel { Margin = new Thickness(0, 6, 0, 8) };
-            card.Children.Add(Text(name + (active ? " · активен" : "")));
+            var card = new StackPanel();
+            var caption = Text(active ? "Текущий профиль" : "Профиль", active ? "Link" : "Muted", 12);
+            caption.FontWeight = FontWeights.SemiBold;
+            caption.Margin = new Thickness(0, 0, 0, 4);
+            card.Children.Add(caption);
             var rename = Input("Название профиля", name, 60);
             card.Children.Add(rename);
-            card.Children.Add(Actions(Button("Переименовать", () => { manager.Rename(id, rename.Text); ShowProfiles(); }),
-                Button(active ? "Активен" : "Переключить", () => { if (Desktop is { } app) app.SwitchProfile(id); else manager.Switch(id); ShowProfiles(); }),
-                Button("Удалить…", () =>
+            var actions = new List<UIElement> { Button("Переименовать", () => { manager.Rename(id, rename.Text); ShowProfiles(); }) };
+            if (!active)
+            {
+                actions.Add(Button("Переключить", () => { if (Desktop is { } app) app.SwitchProfile(id); else manager.Switch(id); ShowProfiles(); }));
+                actions.Add(Button("Удалить…", () =>
                 {
-                    if (active)
-                        throw new InvalidOperationException("Сначала переключитесь в другой профиль.");
+                    if (card.Children.Count > 3) return;
                     card.Children.Add(Actions(Button("Удалить профиль навсегда", () => { manager.Delete(id); ShowProfiles(); }, true), Button("Отмена", ShowProfiles)));
-                })));
-            page.Children.Add(card);
+                }));
+            }
+            card.Children.Add(Actions(actions.ToArray()));
+            var frame = new Border { Child = card, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 6, 8, 2),
+                Margin = new Thickness(0, 6, 0, 8), BorderThickness = new Thickness(1) };
+            frame.UseTheme(Border.BackgroundProperty, "Field");
+            frame.UseTheme(Border.BorderBrushProperty, "Stroke");
+            page.Children.Add(frame);
         }
         var title = Input("Имя нового профиля", "", 60);
         Field(page, "Новый профиль", title);
-        var copy = new CheckBox { Content = "Скопировать текущие данные", IsChecked = false };
+        var copy = new CheckBox { Content = "Скопировать текущие данные", IsChecked = false, Margin = new Thickness(0, 0, 0, 6) };
         page.Children.Add(copy);
         page.Children.Add(Button("Создать профиль", () => { Desktop?.FlushNotes(); manager.Create(title.Text, copy.IsChecked == true); ShowProfiles(); }, true));
     }

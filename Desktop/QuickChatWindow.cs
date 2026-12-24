@@ -89,7 +89,7 @@ internal sealed class QuickChatWindow : Window
             input.Focus();
             return;
         }
-        var row = new DockPanel { Tag = "compose", Margin = new Thickness(8, 2, 3, 2) };
+        var row = new DockPanel { Tag = "compose", Margin = new Thickness(10, 2, 4, 2) };
         var submit = submitButton = WorkspaceUi.IconButton("Отправить сообщение (Enter)", WorkspaceUi.SendIcon);
         submit.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSendButton");
         submit.Width = submit.Height = 28;
@@ -182,9 +182,9 @@ internal sealed class QuickChatWindow : Window
         var text = WorkspaceUi.MessageText(answer);
         AutomationProperties.SetName(text, "Ответ модели");
         var measure = new TextBlock { Text = answer, FontFamily = FontFamily, FontSize = text.FontSize, TextWrapping = TextWrapping.Wrap };
-        measure.Measure(new Size(DefaultWidth - 18, double.PositiveInfinity));
-        var stack = new DockPanel { Margin = new Thickness(8, 4, 8, 6) };
-        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
+        measure.Measure(new Size(DefaultWidth - 26, double.PositiveInfinity));
+        var stack = new DockPanel { Margin = new Thickness(10, 4, 10, 9) };
+        var header = new DockPanel { Margin = new Thickness(0, 0, -6, 3) };
         header.Background = Brushes.Transparent;
         header.Cursor = Cursors.SizeAll;
         header.ToolTip = "Перетащите, чтобы переместить ответ";
@@ -194,12 +194,19 @@ internal sealed class QuickChatWindow : Window
             DragMove();
             answerPosition = new Point(Left, Top);
         };
+        var close = WorkspaceUi.CloseButton("Закрыть ответ (Esc)");
+        close.Click += (_, _) => Dismiss();
+        DockPanel.SetDock(close, Dock.Right);
+        header.Children.Add(close);
         var full = WorkspaceUi.IconButton("Открыть полный чат", WorkspaceUi.ExpandIcon);
+        full.SetResourceReference(StyleProperty, "SputnikIconButton");
+        full.Height = 24;
+        full.Padding = new Thickness(0);
         full.Click += (_, _) => { Hide(); openFull(); };
         DockPanel.SetDock(full, Dock.Right);
         header.Children.Add(full);
-        var title = new TextBlock { Text = "Ответ", FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        title.UseTheme(TextBlock.ForegroundProperty, "Muted");
+        var title = new TextBlock { Text = "Быстрый чат", FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        title.UseTheme(TextBlock.ForegroundProperty, "Link");
         header.Children.Add(title);
         DockPanel.SetDock(header, Dock.Top);
         stack.Children.Add(header);

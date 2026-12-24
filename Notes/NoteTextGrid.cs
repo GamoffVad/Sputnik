@@ -14,19 +14,7 @@ internal sealed class NoteTextGrid(RichTextBox editor)
 {
     internal const double Baseline = NoteRuling.LineSpacing - 2;
     private sealed record FamilySource(FontFamily Family, bool Inherited);
-    private sealed class Original
-    {
-        public readonly object Family, Height, Stacking;
-        public FontFamily? Applied;
-        public Original(Paragraph paragraph)
-        {
-            Family = OriginalFontFamily(paragraph);
-            bool copiedGrid = paragraph.ReadLocalValue(TextElement.FontFamilyProperty) is FontFamily family && Families.TryGetValue(family, out _);
-            Height = copiedGrid ? DependencyProperty.UnsetValue : paragraph.ReadLocalValue(Block.LineHeightProperty);
-            Stacking = copiedGrid ? DependencyProperty.UnsetValue : paragraph.ReadLocalValue(Block.LineStackingStrategyProperty);
-        }
-    }
-    private static readonly ConditionalWeakTable<Paragraph, Original> Originals = new();
+    private static readonly object FamilyKey = new(), HeightKey = new(), StackingKey = new();
     private static readonly ConditionalWeakTable<FontFamily, FamilySource> Families = new();
     private readonly Dictionary<(FontFamily Source, double Size, double Height, bool Inherited), FontFamily> cache = new();
     private DispatcherOperation? pending;
@@ -34,7 +22,6 @@ internal sealed class NoteTextGrid(RichTextBox editor)
 
     internal static object OriginalFontFamily(Paragraph paragraph)
     {
-        if (Originals.TryGetValue(paragraph, out var original)) return original.Family;
         object value = paragraph.ReadLocalValue(TextElement.FontFamilyProperty);
         return value is FontFamily family && Families.TryGetValue(family, out var source)
             ? source.Inherited ? DependencyProperty.UnsetValue : source.Family : value;
@@ -42,6 +29,15 @@ internal sealed class NoteTextGrid(RichTextBox editor)
 
     internal static FontFamily NativeFamily(FontFamily family) =>
         Families.TryGetValue(family, out var source) ? source.Family : family;
+
+    // A local font or height change is a document edit in WPF. Layout must
+    // not add an undo step after each paste or destroy the redo history.
+    internal static void ApplyTo(Style style)
+    {
+        style.Setters.Add(new Setter(TextElement.FontFamilyProperty, new DynamicResourceExtension(FamilyKey)));
+        style.Setters.Add(new Setter(Block.LineHeightProperty, new DynamicResourceExtension(HeightKey)));
+        style.Setters.Add(new Setter(Block.LineStackingStrategyProperty, new DynamicResourceExtension(StackingKey)));
+    }
 
     internal void SetEnabled(bool value) { enabled = value; Refresh(); }
     internal void Schedule()
@@ -52,7 +48,7 @@ internal sealed class NoteTextGrid(RichTextBox editor)
 
     internal void Refresh()
     {
-        if (updating) return;
+        if (updating || !enabled) return;
         updating = true;
         try
         {
@@ -63,13 +59,10 @@ internal sealed class NoteTextGrid(RichTextBox editor)
                     point.GetAdjacentElement(LogicalDirection.Forward) is Paragraph paragraph) paragraphs.Add(paragraph);
             foreach (var paragraph in paragraphs)
             {
-                if (!enabled)
-                {
-                    if (Originals.TryGetValue(paragraph, out var saved)) Restore(paragraph, saved);
-                    continue;
-                }
-                var original = Originals.GetValue(paragraph, p => new Original(p));
-                var source = original.Family is FontFamily own ? NativeFamily(own) :
+                // Cell padding and borders are independent of the notebook ruling.
+                if (StickyNoteContent.CellAt(paragraph.ContentStart) is not null) continue;
+                object original = OriginalFontFamily(paragraph);
+                var source = original is FontFamily own ? NativeFamily(own) :
                     NativeFamily(paragraph.Parent is TextElement parent ? parent.FontFamily : editor.Document.FontFamily);
                 double height = paragraph.FontSize * source.LineSpacing;
                 bool image = false;
@@ -80,20 +73,24 @@ internal sealed class NoteTextGrid(RichTextBox editor)
                     object element = point.GetAdjacentElement(LogicalDirection.Forward);
                     if (element is Run run)
                     {
-                        var family = ReferenceEquals(run.FontFamily, original.Applied) ? source : NativeFamily(run.FontFamily);
+                        var family = ReferenceEquals(run.FontFamily, paragraph.FontFamily) ? source : NativeFamily(run.FontFamily);
                         height = Math.Max(height, run.FontSize * family.LineSpacing);
                     }
                     else if (element is Floater or Figure or InlineUIContainer { Child: Image }) image = true;
                 }
                 if (image)
                 {
-                    Restore(paragraph, original);
-                    paragraph.LineStackingStrategy = LineStackingStrategy.MaxHeight;
+                    if (paragraph.Resources.Contains(FamilyKey))
+                    {
+                        paragraph.Resources.Remove(FamilyKey);
+                        paragraph.Resources.Remove(HeightKey);
+                        paragraph.Resources.Remove(StackingKey);
+                    }
                     continue;
                 }
                 double rows = Math.Max(1, Math.Ceiling(Math.Round(height, 6) / NoteRuling.LineSpacing));
                 double lineHeight = rows * NoteRuling.LineSpacing;
-                bool inherited = original.Family == DependencyProperty.UnsetValue;
+                bool inherited = original == DependencyProperty.UnsetValue;
                 var key = (source, paragraph.FontSize, lineHeight, inherited);
                 if (!cache.TryGetValue(key, out var normalized))
                 {
@@ -106,26 +103,12 @@ internal sealed class NoteTextGrid(RichTextBox editor)
                     Families.Add(normalized, new FamilySource(source, inherited));
                     cache.Add(key, normalized);
                 }
-                original.Applied = normalized;
-                if (!ReferenceEquals(paragraph.FontFamily, normalized)) paragraph.FontFamily = normalized;
-                if (paragraph.LineHeight != lineHeight) paragraph.LineHeight = lineHeight;
-                if (paragraph.LineStackingStrategy != LineStackingStrategy.BlockLineHeight)
-                    paragraph.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                var resources = paragraph.Resources;
+                if (!ReferenceEquals(resources[FamilyKey], normalized)) resources[FamilyKey] = normalized;
+                if (!Equals(resources[HeightKey], lineHeight)) resources[HeightKey] = lineHeight;
+                if (!resources.Contains(StackingKey)) resources[StackingKey] = LineStackingStrategy.BlockLineHeight;
             }
         }
         finally { updating = false; }
-    }
-
-    private static void Restore(Paragraph paragraph, Original original)
-    {
-        void Set(DependencyProperty property, object value)
-        {
-            if (value == DependencyProperty.UnsetValue) paragraph.ClearValue(property);
-            else paragraph.SetValue(property, value);
-        }
-        Set(TextElement.FontFamilyProperty, original.Family);
-        Set(Block.LineHeightProperty, original.Height);
-        Set(Block.LineStackingStrategyProperty, original.Stacking);
-        original.Applied = null;
     }
 }

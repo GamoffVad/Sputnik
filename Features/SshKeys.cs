@@ -1,8 +1,10 @@
 using System.IO;
+#if !NET40
 using Org.BouncyCastle.Crypto.Generators;
 using Org.BouncyCastle.Crypto.Parameters;
 using Org.BouncyCastle.OpenSsl;
 using Org.BouncyCastle.Security;
+#endif
 
 namespace Sputnik;
 
@@ -12,6 +14,11 @@ internal static class SshKeys
 {
     internal static (string Private, string Public) Generate()
     {
+#if NET40
+        using var transport = new NativeTransport();
+        var pair = transport.Call<string[]>(new { op = "generate" });
+        return (pair[0], pair[1]);
+#else
         var generator = new RsaKeyPairGenerator();
         generator.Init(new Org.BouncyCastle.Crypto.KeyGenerationParameters(new SecureRandom(), 3072));
         var pair = generator.GenerateKeyPair();
@@ -21,6 +28,7 @@ internal static class SshKeys
         writer.Writer.Flush();
         var publicKey = (RsaKeyParameters)pair.Public;
         return (text.ToString(), PublicLine(publicKey.Exponent.ToByteArray(), publicKey.Modulus.ToByteArray()));
+#endif
     }
 
     internal static string PublicLine(byte[] exponent, byte[] modulus)
@@ -44,7 +52,12 @@ internal static class SshKeys
     // Rejects anything that is not a readable private key.
     internal static void Validate(string pem)
     {
+#if NET40
+        using var transport = new NativeTransport();
+        transport.Call<bool>(new { op = "validate", key = pem });
+#else
         try { using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(pem)); _ = new Renci.SshNet.PrivateKeyFile(stream); }
         catch (Exception) { throw new InvalidOperationException("Это не закрытый SSH-ключ или он защищён парольной фразой."); }
+#endif
     }
 }

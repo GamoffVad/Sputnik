@@ -12,6 +12,7 @@ public sealed class WorkspaceSettingsTests
         {
             Assert.Equal("klyaksa", settings.Active);
             Assert.True(settings.ShuffleMotions);
+            Assert.True(settings.Interaction);
             Assert.Equal(1, settings.AnimationSpeed);
             Assert.True(settings.Themed);
             Assert.Null(settings.AppearanceMode);
@@ -35,6 +36,7 @@ public sealed class WorkspaceSettingsTests
         settings.PetScale = 130; settings.PetSmoothing = true; settings.PetTopmost = false;
         settings.Font = "Consolas"; settings.NoteColorMode = "auto"; settings.WindowGlass = true;
         settings.WindowTransparency = 35; settings.AnimationSpeed = 1.5; settings.ShuffleMotions = false;
+        settings.Interaction = false;
         var target = new JsonObject();
         settings.Apply(target);
         Assert.Equal(130, target["petScale"]!.GetValue<double>());
@@ -46,10 +48,12 @@ public sealed class WorkspaceSettingsTests
         Assert.Equal(35, target["windowTransparency"]!.GetValue<double>());
         Assert.Equal(1.5, target["animationSpeed"]!.GetValue<double>());
         Assert.False(target["shuffleMotions"]!.GetValue<bool>());
+        Assert.False(target["interaction"]!.GetValue<bool>());
 
         var again = WorkspaceSettings.Load(target);
         Assert.Equal(130, again.PetScale);
         Assert.False(again.PetTopmost);
+        Assert.False(again.Interaction);
         Assert.Equal("Consolas", again.Font);
     }
 

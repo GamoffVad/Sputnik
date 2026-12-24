@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -72,9 +72,9 @@ internal static class FavoriteIcons
 
     private static Dictionary<string, Geometry> Load()
     {
-        using var catalog = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "icon-catalog.json")));
-        return catalog.RootElement.EnumerateArray().SelectMany(group => group.GetProperty("icons").EnumerateArray())
-            .ToDictionary(icon => icon.GetProperty("id").GetString()!, icon => Outline(icon.GetProperty("svg").GetString()!));
+        var catalog = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "wwwroot", "assets", "icon-catalog.json")))!;
+        return catalog.AsArray().SelectMany(group => group!["icons"]!.AsArray())
+            .ToDictionary(icon => icon!["id"]!.GetValue<string>(), icon => Outline(icon!["svg"]!.GetValue<string>()));
     }
 
     private static Geometry Outline(string markup)
