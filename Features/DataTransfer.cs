@@ -13,7 +13,7 @@ internal sealed class DataTransfer(string directory)
     internal static readonly string[] Kinds = ["notes", "settings", "reminders", "dates"];
     private static readonly string[] SettingsKeys = ["active", "disabledMotions", "themed", "appearanceMode", "customTheme", "font",
         "petScale", "sphereScale", "sphereSpread", "sphereOffset", "petSmoothing", "petTopmost", "windowGlass", "windowTransparency", "noteColorMode", "animationSpeed",
-        WorkspaceSettings.Keys.Interaction, WorkspaceSettings.Keys.ShuffleMotions];
+        WorkspaceSettings.Keys.StraightSphereRows, WorkspaceSettings.Keys.Interaction, WorkspaceSettings.Keys.ShuffleMotions];
     private static readonly string[] NativeFiles = ["workspace.json", "notes.json", "model.json", "hotkeys.json", "note-channels.json", "desktop-only-autostart-off", "dates.json", "chats.json"];
     private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
     internal sealed record Result(string Kind, int Count, string Backup);
@@ -299,7 +299,7 @@ internal sealed class DataTransfer(string directory)
             Require(data is JsonObject && data["workspace"] is JsonObject, "В файле отсутствуют настройки.");
             var workspace = data["workspace"]!.AsObject();
             if(workspace["animationSpeed"] is {} speed) Require(speed.GetValue<double>() is >=.25 and <=2,"Скорость анимаций должна быть от 0,25× до 2×.");
-            foreach (string key in new[] { "themed", "petSmoothing", "petTopmost", "windowGlass", WorkspaceSettings.Keys.Interaction, WorkspaceSettings.Keys.ShuffleMotions })
+            foreach (string key in new[] { "themed", "petSmoothing", "petTopmost", "windowGlass", WorkspaceSettings.Keys.StraightSphereRows, WorkspaceSettings.Keys.Interaction, WorkspaceSettings.Keys.ShuffleMotions })
                 if (workspace[key] is not null) _ = workspace[key]!.GetValue<bool>();
             foreach (var entry in new[] { ("petScale", 60d, 160d), ("sphereScale", 60d, 160d), ("sphereSpread", 0d, 100d), ("sphereOffset", -400d, 80d), ("windowTransparency", 0d, 70d) })
                 if (workspace[entry.Item1] is not null) { double number = workspace[entry.Item1]!.GetValue<double>(); Require(number >= entry.Item2 && number <= entry.Item3, "Недопустимое значение: " + entry.Item1); }

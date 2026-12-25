@@ -22,81 +22,99 @@ internal sealed partial class DesktopControls
             { IconSource = item["iconSource"]?.ToString() ?? "" };
     }
 
+    private Rect sphereAnchor;
+    private Rect sphereWorkArea;
+
     public void SetFavorites(Favorite[] items)
     {
         if (items.SequenceEqual(favorites)) return;
         favorites = items;
         spherePage = 0;
-        bool wasVisible = spheresVisible;
-        RebuildSpheres();
-        if (wasVisible) ShowSpheres();
+        UpdateSpheres(rebuild: true);
     }
 
-    internal void RefreshSiteIcons()
-    {
-        bool wasVisible = spheresVisible;
-        RebuildSpheres();
-        if (wasVisible) ShowSpheres();
-    }
+    internal void RefreshSiteIcons() => UpdateSpheres(rebuild: true);
 
-    public void SetSphereSize(double size)
+    internal void SetSphereAppearance(double size, double spread, double offset, bool rows)
     {
-        if (orbSize == size) return;
+        if (orbSize == size && sphereSpread == spread && sphereOffset == offset && straightRows == rows) return;
+        if (orbSize != size) sphereTemplates.Clear();
         orbSize = size;
-        sphereTemplate = OrbTemplate(size);
-        int pageSize = SpherePageSize();
-        if (spheresPerPage != pageSize)
+        sphereSpread = spread;
+        sphereOffset = offset;
+        straightRows = rows;
+        if (spheresVisible) UpdateSpheres();
+    }
+
+    private void ResizeSphere(Window sphere, double diameter)
+    {
+        sphere.Width = sphere.Height = diameter;
+        var button = (Button)sphere.Content;
+        button.Width = button.Height = diameter;
+        if (!sphereTemplates.TryGetValue(diameter, out var template))
+            sphereTemplates[diameter] = template = OrbTemplate(diameter);
+        button.Template = template;
+        var icon = (Viewbox)button.Content;
+        icon.Width = icon.Height = diameter * (((FrameworkElement)icon.Child).Width / DefaultOrbSize);
+    }
+
+    private void UpdateSpheres(bool rebuild = false, bool opening = false, int pageDelta = 0)
+    {
+        if (favorites.Length == 0)
         {
-            int first = spherePage * spheresPerPage;
-            spherePage = first / pageSize;
-            bool wasVisible = spheresVisible;
-            RebuildSpheres();
-            if (wasVisible) ShowSpheres();
+            spheresVisible = false;
+            visibilityRevision++;
+            foreach (var old in spheres) old.Close();
+            spheres = [];
+            StopWatchingWhenIdle();
             return;
         }
-        foreach (var sphere in spheres) ResizeSphere(sphere);
-        PositionSpheres();
+        // Keep the anchor fixed while paging, including during a pet animation.
+        if (opening || !spheresVisible)
+        {
+            sphereWorkArea = WorkArea();
+            sphereAnchor = SpherePetBounds();
+            if (double.IsNaN(sphereAnchor.Left) || double.IsNaN(sphereAnchor.Top))
+                sphereAnchor = new Rect(sphereWorkArea.TopLeft, sphereAnchor.Size);
+        }
+        Rect[] Layout(int take) => Arrange(sphereAnchor, sphereWorkArea, take, orbSize, sphereSpread, sphereOffset,
+            straightRows: straightRows);
+        Rect[] positions = Layout(favorites.Length);
+        int size = positions.Length;
+        if (size == 0) return;
+        int pages = 1 + (favorites.Length - 1) / size;
+        int page = (spherePage * spheresPerPage / size + pages + pageDelta) % pages;
+        if (size != spheresPerPage || page != spherePage || rebuild)
+        {
+            spherePage = page;
+            spheresPerPage = size;
+            visibilityRevision++;
+            RebuildSpheres(size, pages);
+            opening = true;
+        }
+        if (spheres.Length < size) positions = Layout(spheres.Length);
+        for (int i = 0; i < spheres.Length; i++)
+        {
+            Window sphere = spheres[i];
+            ResizeSphere(sphere, positions[i].Width);
+            sphere.Left = positions[i].Left;
+            sphere.Top = positions[i].Top;
+            if (!opening || !spheresVisible) continue;
+            sphere.Topmost = pet.Topmost;
+            if (!sphere.IsVisible)
+            {
+                sphere.Opacity = 0;
+                sphere.Owner = pet;
+                sphere.Show();
+            }
+            SetInteractive(sphere, true);
+            Animate(sphere, true, i * Math.Min(24, 240 / spheres.Length));
+        }
     }
 
-    public void SetSphereSpread(double spread)
+    private void RebuildSpheres(int size, int pages)
     {
-        if (sphereSpread == spread) return;
-        sphereSpread = spread;
-        PositionSpheres();
-    }
-
-    public void SetSphereOffset(double offset)
-    {
-        if (sphereOffset == offset) return;
-        sphereOffset = offset;
-        PositionSpheres();
-    }
-
-    private void ResizeSphere(Window sphere)
-    {
-        sphere.Width = sphere.Height = orbSize;
-        var button = (Button)sphere.Content;
-        button.Width = button.Height = orbSize;
-        button.Template = sphereTemplate ??= OrbTemplate(orbSize);
-        var icon = (Viewbox)button.Content;
-        icon.Width = icon.Height = orbSize * (((FrameworkElement)icon.Child).Width / DefaultOrbSize);
-    }
-
-    private int SpherePageSize()
-    {
-        Rect area = SphereArea(WorkArea(), orbSize, MinimumSphereGap);
-        double diameter = Math.Min(area.Width, area.Height);
-        double radius = Math.Max(orbSize, (diameter - orbSize) / 2);
-        return (int)Compatibility.Clamp((int)(Math.PI / (2 * Math.Asin((orbSize + MinimumSphereGap) / (2 * radius)))) + 1, 1, MaxSpheresPerArc);
-    }
-
-    private void RebuildSpheres()
-    {
-        spheresVisible = false;
-        visibilityRevision++;
-        foreach (var sphere in spheres) sphere.Close();
-        int size = spheresPerPage = SpherePageSize();
-        int pages = Math.Max(1, (favorites.Length + size - 1) / size);
+        foreach (var old in spheres) old.Close();
         spheres = favorites.Skip(spherePage * size).Take(size).Select(item =>
         {
             var icon = new System.Windows.Shapes.Path
@@ -123,18 +141,12 @@ internal sealed partial class DesktopControls
             };
             toggle.PreviewMouseWheel += (_, args) =>
             {
-                if (pages <= 1) return;
+                if (pages <= 1 || args.Delta == 0) return;
                 args.Handled = true;
-                spherePage = (spherePage + (args.Delta > 0 ? pages - 1 : 1)) % pages;
-                RebuildSpheres();
-                ShowSpheres();
+                UpdateSpheres(pageDelta: args.Delta > 0 ? -1 : 1);
             };
-            var sphere = FloatingWindow(toggle, orbSize, orbSize, activate: false);
-            sphere.Topmost = pet.Topmost;
-            ResizeSphere(sphere);
-            return sphere;
+            return FloatingWindow(toggle, orbSize, orbSize, activate: false);
         }).ToArray();
-        StopWatchingWhenIdle();
     }
 
     internal static FrameworkElement? ReadFavoriteIcon(Favorite item) =>
@@ -178,26 +190,11 @@ internal sealed partial class DesktopControls
 
     public bool ShowSpheres()
     {
-        if (quickChat is { IsPresented: true }) return false;
-        if (spheres.Length == 0) return false;
+        if (quickChat is { IsPresented: true } || favorites.Length == 0) return false;
         if (spheresVisible) return true;
         spheresVisible = true;
         visibilityRevision++;
-        PositionSpheres();
-
-        for (int index = 0; index < spheres.Length; index++)
-        {
-            Window sphere = spheres[index];
-            sphere.Topmost = pet.Topmost;
-            if (!sphere.IsVisible)
-            {
-                sphere.Opacity = 0;
-                sphere.Owner = pet;
-                sphere.Show();
-            }
-            SetInteractive(sphere, true);
-            Animate(sphere, true, index * 24);
-        }
+        UpdateSpheres(opening: true);
         WatchOutside();
         return true;
     }
@@ -211,133 +208,12 @@ internal sealed partial class DesktopControls
         {
             Window sphere = spheres[index];
             SetInteractive(sphere, false);
-            Animate(sphere, false, index * 12, () =>
+            Animate(sphere, false, index * Math.Min(12, 120 / spheres.Length), () =>
             {
                 if (revision == visibilityRevision) sphere.Hide();
             });
         }
         StopWatchingWhenIdle();
-    }
-
-    private void PositionSpheres()
-    {
-        if (!spheresVisible && !spheres.Any(sphere => sphere.IsVisible)) return;
-        Rect area = WorkArea();
-        Rect sprite = SpherePetBounds();
-        Point[] positions = Arrange(sprite, area, spheres.Length, orbSize, sphereSpread, sphereOffset);
-        for (int index = 0; index < spheres.Length; index++)
-        {
-            spheres[index].Left = positions[index].X;
-            spheres[index].Top = positions[index].Y;
-        }
-    }
-
-    private static Rect SphereArea(Rect area, double orbSize, double margin)
-    {
-        double horizontal = Math.Min(margin, Math.Max(0, (area.Width - orbSize) / 2));
-        double vertical = Math.Min(margin, Math.Max(0, (area.Height - orbSize) / 2));
-        area.Inflate(-horizontal, -vertical);
-        return area;
-    }
-
-    // Keep the circle centered on the character; only use angles whose spheres fit on screen.
-    internal static Point[] Arrange(Rect sprite, Rect area, int count, double orbSize = DefaultOrbSize,
-        double spread = 1, double offsetFromPet = DefaultSphereOffset, double? visibleRadius = null)
-    {
-        if (count == 0) return [];
-        double halfOrb = orbSize / 2;
-        Point center = new(sprite.Left + sprite.Width / 2, sprite.Top + sprite.Height / 2);
-        double gap = MinimumSphereGap + Compatibility.Clamp(spread, 0, 1) * orbSize / 2;
-        Rect allowed = SphereArea(area, orbSize, gap);
-        allowed = new Rect(allowed.Left + halfOrb, allowed.Top + halfOrb,
-            Math.Max(0, allowed.Width - orbSize), Math.Max(0, allowed.Height - orbSize));
-        Point nearest = new(Compatibility.Clamp(center.X, allowed.Left, allowed.Right),
-            Compatibility.Clamp(center.Y, allowed.Top, allowed.Bottom));
-        double minimumRadius = (nearest - center).Length;
-        double maximumRadius = new[] { allowed.TopLeft, allowed.TopRight, allowed.BottomLeft, allowed.BottomRight }
-            .Max(point => (point - center).Length);
-        double spacingRadius = count <= 1 ? 0 : (orbSize + gap) / (2 * Math.Sin(Math.PI / (count - 1) / 2));
-        double silhouetteRadius = visibleRadius ?? Math.Sqrt(sprite.Width * sprite.Width + sprite.Height * sprite.Height) / 2;
-        double preferredRadius = Math.Max(spacingRadius, Math.Max(0, silhouetteRadius + halfOrb + offsetFromPet));
-        if (count == 1 && preferredRadius == 0 && minimumRadius == 0)
-            return [center - new Vector(halfOrb, halfOrb)];
-        var best = Enumerable.Repeat(nearest - new Vector(halfOrb, halfOrb), count).ToArray();
-        double bestCost = double.PositiveInfinity;
-
-        // Include the exact requested radius, then explore circles intersecting the usable screen.
-        for (int sample = -1; sample <= 96; sample++)
-        {
-            double radius = sample < 0 ? Compatibility.Clamp(preferredRadius, minimumRadius, maximumRadius)
-                : minimumRadius + (maximumRadius - minimumRadius) * sample / 96;
-            if (radius < .000001) continue;
-            foreach (var arc in ScreenArcs(center, radius, allowed))
-            {
-                double span = count <= 1 ? 0 : Math.Min(Math.PI, arc.End - arc.Start);
-                double step = count <= 1 ? 0 : span / (count - 1);
-                double separation = count <= 1 ? orbSize + gap : 2 * radius * Math.Sin(step / 2);
-                double crowding = Math.Max(0, orbSize + gap - separation);
-                for (int turn = -1; turn <= 2; turn++)
-                {
-                    double above = -Math.PI / 2 + turn * 2 * Math.PI;
-                    double middle = (arc.Start + arc.End) / 2;
-                    double freedom = Math.Max(0, (arc.End - arc.Start - span) / 2);
-                    double direction = middle + Compatibility.Clamp(above - middle, -freedom, freedom);
-                    double cost = Math.Pow(radius - preferredRadius, 2) * 4
-                        + Math.Pow(Math.PI - span, 2) * 200 + Math.Pow(direction - above, 2) * 10
-                        + (crowding > .001 ? 1e9 + crowding * crowding * 1000 : 0);
-                    if (cost >= bestCost) continue;
-                    bestCost = cost;
-                    for (int index = 0; index < count; index++)
-                    {
-                        double angle = direction - span / 2 + index * step;
-                        best[index] = new Point(center.X + radius * Math.Cos(angle) - halfOrb,
-                            center.Y + radius * Math.Sin(angle) - halfOrb);
-                    }
-                }
-            }
-            if (bestCost < .000001) break;
-        }
-        return best;
-    }
-
-    private static List<(double Start, double End)> ScreenArcs(Point center, double radius, Rect allowed)
-    {
-        double turn = 2 * Math.PI;
-        var cuts = new List<double> { 0, turn };
-        foreach (double edge in new[] { allowed.Left, allowed.Right })
-        {
-            double value = (edge - center.X) / radius;
-            if (value < -1 || value > 1) continue;
-            double angle = Math.Acos(value);
-            cuts.Add(angle);
-            cuts.Add(turn - angle);
-        }
-        foreach (double edge in new[] { allowed.Top, allowed.Bottom })
-        {
-            double value = (edge - center.Y) / radius;
-            if (value < -1 || value > 1) continue;
-            double angle = Math.Asin(value);
-            cuts.Add((angle + turn) % turn);
-            cuts.Add((Math.PI - angle + turn) % turn);
-        }
-        cuts.Sort();
-        var arcs = new List<(double Start, double End)>();
-        for (int index = 1; index < cuts.Count; index++)
-        {
-            double start = cuts[index - 1], end = cuts[index];
-            if (end - start < .000001) continue;
-            double middle = (start + end) / 2;
-            if (!allowed.Contains(new Point(center.X + radius * Math.Cos(middle), center.Y + radius * Math.Sin(middle)))) continue;
-            if (arcs.Count > 0 && Math.Abs(arcs[arcs.Count - 1].End - start) < .000001)
-                arcs[arcs.Count - 1] = (arcs[arcs.Count - 1].Start, end);
-            else arcs.Add((start, end));
-        }
-        if (arcs.Count > 1 && arcs[0].Start < .000001 && Math.Abs(arcs[arcs.Count - 1].End - turn) < .000001)
-        {
-            arcs[arcs.Count - 1] = (arcs[arcs.Count - 1].Start, arcs[0].End + turn);
-            arcs.RemoveAt(0);
-        }
-        return arcs;
     }
 
     private static ControlTemplate OrbTemplate(double size)

@@ -22,6 +22,7 @@ public sealed class WorkspaceSettingsTests
             Assert.Equal(100, settings.SphereScale);
             Assert.Equal(100, settings.SphereSpread);
             Assert.Equal(DesktopControls.DefaultSphereOffset, settings.SphereOffset);
+            Assert.False(settings.StraightSphereRows);
             Assert.False(settings.PetSmoothing);
             Assert.True(settings.PetTopmost);
             Assert.False(settings.WindowGlass);
@@ -37,6 +38,7 @@ public sealed class WorkspaceSettingsTests
         settings.Font = "Consolas"; settings.NoteColorMode = "auto"; settings.WindowGlass = true;
         settings.WindowTransparency = 35; settings.AnimationSpeed = 1.5; settings.ShuffleMotions = false;
         settings.Interaction = false;
+        settings.StraightSphereRows = true;
         var target = new JsonObject();
         settings.Apply(target);
         Assert.Equal(130, target["petScale"]!.GetValue<double>());
@@ -54,6 +56,7 @@ public sealed class WorkspaceSettingsTests
         Assert.Equal(130, again.PetScale);
         Assert.False(again.PetTopmost);
         Assert.False(again.Interaction);
+        Assert.True(again.StraightSphereRows);
         Assert.Equal("Consolas", again.Font);
     }
 
@@ -100,6 +103,7 @@ public sealed class WorkspaceSettingsTests
         Assert.Equal(80, settings.SphereScale);
         Assert.Equal(50, settings.SphereSpread);
         Assert.Equal(-20, settings.SphereOffset);
+        Assert.False(settings.StraightSphereRows);
         Assert.True(settings.PetSmoothing);
         Assert.False(settings.PetTopmost);
         Assert.True(settings.WindowGlass);

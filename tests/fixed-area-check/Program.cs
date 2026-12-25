@@ -7,62 +7,60 @@ using System.Windows.Threading;
 class Check
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
         System.IO.Directory.CreateDirectory("artifacts/fixed-area-check");
         AppContext.SetData("APP_CONTEXT_BASE_DIRECTORY", System.IO.Path.GetFullPath("bin/Release/net10.0-windows/"));
         var controls = typeof(Sputnik.App).Assembly.GetType("Sputnik.DesktopControls")!;
         var arrange = controls.GetMethod("Arrange", BindingFlags.Static | BindingFlags.NonPublic)!;
+        Rect[] Layout(Rect sprite, Rect work, int count, double size, double spread, double offset, double? radius, bool rows = false) =>
+            (Rect[])arrange.Invoke(null, new object[] { sprite, work, count, size, spread, offset, radius, rows })!;
+        Point Center(Rect rect) => rect.TopLeft + new Vector(rect.Width / 2, rect.Height / 2);
         int layouts = 0;
         foreach (var area in new[] { new Rect(0, 0, 1920, 1040), new Rect(-1280, -200, 1280, 984), new Rect(0, 40, 800, 560), new Rect(0, 0, 100, 100) })
         foreach (double orbSize in new[] { 31.2, 52, 83.2 })
         foreach (double spread in new[] { 0d, 1d })
         foreach (double offset in new[] { -400d, -100d, 0d, 10d, 80d })
-        foreach (int count in new[] { 0, 1, 5, 9 })
+        foreach (int count in new[] { 0, 1, 5, 9, 10, 25, 100 })
+        foreach (bool rows in new[] { false, true })
         foreach (var origin in new[] { area.TopLeft, area.BottomRight, new Point(area.Left - 100, area.Top + 100), new Point(area.Right - 50, area.Top - 80), new Point(area.Left + area.Width / 2, area.Top + area.Height / 2) })
         {
-            var points = (Point[])arrange.Invoke(null, new object[] { new Rect(origin, new Size(230, 230)), area, count, orbSize, spread, offset, 115d })!;
-            double gap = 5 + spread * orbSize / 2;
-            double marginX = Math.Min(gap, Math.Max(0, (area.Width - orbSize) / 2));
-            double marginY = Math.Min(gap, Math.Max(0, (area.Height - orbSize) / 2));
-            if (points.Length != count) throw new Exception("Incorrect sphere count");
-            foreach (var point in points)
+            var slots = Layout(new Rect(origin, new Size(230, 230)), area, count, orbSize, spread, offset, 115, rows);
+            var usable = area;
+            usable.Inflate(-4.999, -4.999);
+            if (slots.Length > count || (slots.Length == 0) != (count == 0)) throw new Exception("Incorrect sphere count");
+            if (slots.Select(p => p.Width).Distinct().Count() > 3) throw new Exception("More than three rows");
+            for (int i = 0; i < slots.Length; i++)
             {
-                if (!double.IsFinite(point.X) || !double.IsFinite(point.Y) ||
-                    point.X < area.Left + marginX - .001 || point.Y < area.Top + marginY - .001 ||
-                    point.X + orbSize > area.Right - marginX + .001 || point.Y + orbSize > area.Bottom - marginY + .001)
-                    throw new Exception($"Sphere exceeds screen margin: {area}, {point}, {orbSize}");
-            }
-            if (points.Length >= 3)
-            {
-                var arcCenter = origin + new Vector(115, 115);
-                double radius = (points[0] + new Vector(orbSize / 2, orbSize / 2) - arcCenter).Length;
-                foreach (var point in points)
-                    if (Math.Abs((point + new Vector(orbSize / 2, orbSize / 2) - arcCenter).Length - radius) > .001)
-                        throw new Exception("The arc center is not the pet center");
+                var slot = slots[i];
+                if (!usable.Contains(slot) || slot.Width != slot.Height || slot.Width > orbSize || slot.Width < 25)
+                    throw new Exception($"Sphere exceeds screen margin: {area}, {slot}, {orbSize}");
+                for (int j = 0; j < i; j++)
+                    if ((Center(slot) - Center(slots[j])).Length < (slot.Width + slots[j].Width) / 2 + 4.999)
+                        throw new Exception($"Overlapping spheres: {slot}, {slots[j]}");
             }
             layouts++;
         }
-        Console.WriteLine($"PASS: all spheres inside screen margins in {layouts} layouts, including offscreen pets.");
-        foreach (int count in new[] { 1, 5, 9 })
+        Console.WriteLine($"PASS: screen margins, size and clearance in {layouts} arc and straight layouts, including offscreen pets.");
+        foreach (int count in new[] { 1, 5, 9, 25 })
         foreach (double spread in new[] { 0d, 1d })
+        foreach (double offset in new[] { 80d, 10d, 0d, -50d, -100d, -141d, -400d })
         {
-            double previous = double.PositiveInfinity;
-            foreach (double offset in new[] { 80d, 10d, 0d, -50d, -100d, -141d, -400d })
+            var petFrame = new Rect(500, 400, 230, 230);
+            var slots = Layout(petFrame, new Rect(0, 0, 2000, 1600), count, 52, spread, offset, 115);
+            double previous = -1;
+            foreach (var ring in slots.GroupBy(slot => slot.Width))
             {
-                var points = (Point[])arrange.Invoke(null, new object[] { new Rect(500, 400, 230, 230), new Rect(0, 0, 2000, 1600), count, 52d, spread, offset, 115d })!;
-                foreach (var point in points)
-                {
-                    double distance = (point + new Vector(26, 26) - new Point(615, 515)).Length;
-                    double spacingRadius = count <= 1 ? 0 : (52 + 5 + spread * 26) / (2 * Math.Sin(Math.PI / (count - 1) / 2));
-                    double expected = Math.Max(spacingRadius, Math.Max(0, 141 + offset));
-                    if (Math.Abs(distance - expected) > .001 || distance > previous + .001)
-                        throw new Exception("Spheres cannot approach the character center");
-                }
-                previous = count <= 1 ? Math.Max(0, 141 + offset) : Math.Max((52 + 5 + spread * 26) / (2 * Math.Sin(Math.PI / (count - 1) / 2)), Math.Max(0, 141 + offset));
+                double distance = (Center(ring.First()) - Center(petFrame)).Length;
+                if (previous < 0 && Math.Abs(distance - Math.Max(0, 141 + offset)) > .001)
+                    throw new Exception("Innermost spheres ignored pet offset");
+                if (distance <= previous || ring.Any(p => Math.Abs((Center(p) - Center(petFrame)).Length - distance) > .001))
+                    throw new Exception("Spheres are not on concentric arcs");
+                previous = distance;
             }
         }
-        Console.WriteLine("PASS: spheres move continuously inside pet bounds and reach its center.");
+        Console.WriteLine("PASS: inner arc follows the pet offset all the way to the center, with separate outer arcs.");
+        if (args.Contains("--spheres-only")) return;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sputnik;component/Components/Controls.xaml") });
         var type = typeof(Sputnik.App).Assembly.GetType("Sputnik.DesktopPetWindow")!;
@@ -214,11 +212,11 @@ class Check
                     if (!double.IsFinite(silhouette) || silhouette <= 0 || silhouette > Math.Sqrt(window.Width * window.Width + window.Height * window.Height) / 2 + 1)
                         throw new Exception("Invalid visible silhouette radius");
                     var petFrame = new Rect(500, 400, window.Width, window.Height);
-                    var orbit = (Point[])arrange.Invoke(null, new object[] { petFrame, new Rect(0, 0, 4000, 3000), 5, 52d, 1d, 10d, silhouette })!;
+                    var orbit = Layout(petFrame, new Rect(0, 0, 4000, 3000), 5, 52, 1, 10, silhouette);
                     foreach (var point in orbit)
                     {
                         var center = new Point(petFrame.Left + petFrame.Width / 2, petFrame.Top + petFrame.Height / 2);
-                        double visualGap = (point + new Vector(26, 26) - center).Length - 26 - silhouette;
+                        double visualGap = (Center(point) - center).Length - point.Width / 2 - silhouette;
                         if (visualGap < 10 - .001) throw new Exception("Visual pet clearance was lost");
                     }
                     checkedFrames++;
@@ -280,9 +278,9 @@ class Check
                     var frame = new Rect(origins[sample], new Size(368, 368));
                     dc.DrawImage(petImage.Source, frame);
                     var body = new Rect(frame.Left + visible.Left * frame.Width, frame.Top + visible.Top * frame.Height, visible.Width * frame.Width, visible.Height * frame.Height);
-                    var positions = (Point[])arrange.Invoke(null, new object[] { body, new Rect(0, 0, 800, 600), 3, 83.2, .9, 10d, null })!;
+                    var positions = Layout(body, new Rect(0, 0, 800, 600), 10, 83.2, .9, 10, null);
                     foreach (var position in positions)
-                        dc.DrawEllipse(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(62, 70, 109)), new System.Windows.Media.Pen(System.Windows.Media.Brushes.LightSteelBlue, 1), position + new Vector(41.6, 41.6), 41.6, 41.6);
+                        dc.DrawEllipse(new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(62, 70, 109)), new System.Windows.Media.Pen(System.Windows.Media.Brushes.LightSteelBlue, 1), Center(position), position.Width / 2, position.Height / 2);
                     dc.Pop(); dc.Pop();
                 }
             }
@@ -328,6 +326,3 @@ class Check
         finally { window.Close(); app.Shutdown(); }
     }
 }
-
-
-

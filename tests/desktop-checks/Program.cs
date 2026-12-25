@@ -215,6 +215,12 @@ static partial class Checks
             ThemePalette.Apply(null);
             ThemePalette.ApplyFont(null);
             CheckContrast();
+            if (args.Length > 2 && args[2] == "--spheres")
+            {
+                CheckSpheres(output, data, args.Length > 3 ? args[3] : "klyaksa");
+                app.Shutdown();
+                return 0;
+            }
             CheckNotes(output, data);
             if (args.Skip(2).Contains("--tables"))
             {

@@ -96,8 +96,7 @@ public sealed class NotesAndDesktopTests : IDisposable
             Assert.Equal(6, points.Length);
             foreach (var p in points)
             {
-                Assert.True(p.X >= area.Left - 0.5 && p.X + 52 <= area.Right + 0.5, $"X out of bounds: {p.X}");
-                Assert.True(p.Y >= area.Top - 0.5 && p.Y + 52 <= area.Bottom + 0.5, $"Y out of bounds: {p.Y}");
+                Assert.True(area.Contains(p), $"Sphere out of bounds: {p}");
             }
         }
     }

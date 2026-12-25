@@ -342,6 +342,8 @@ internal sealed partial class DesktopPetWindow : Window
         resumeFromTray = false;
     }
 
+    private bool straightSphereRows;
+
     public void UpdateFromStore()
     {
         var workspace = ReadWorkspace();
@@ -364,6 +366,7 @@ internal sealed partial class DesktopPetWindow : Window
             : !settings.Themed ? null : active?.Theme;
         ThemePalette.Apply(theme);
         ThemePalette.ApplyFont(settings.Font);
+        straightSphereRows = settings.StraightSphereRows;
         ApplyAppearanceSizes(settings.PetScale, settings.SphereScale,
             settings.SphereSpread, settings.SphereOffset, settings.PetSmoothing);
         controls.SetFavorites(favorites);
@@ -392,9 +395,10 @@ internal sealed partial class DesktopPetWindow : Window
 
     internal void ApplySphereSizes(double spherePercent, double spreadPercent, double offset)
     {
-        controls.SetSphereSize(DesktopControls.DefaultOrbSize * Compatibility.Clamp(spherePercent, 60, 160) / 100);
-        controls.SetSphereSpread(Compatibility.Clamp(spreadPercent, 0, 100) / 100);
-        controls.SetSphereOffset(Compatibility.Clamp(offset, DesktopControls.MinimumSphereOffset, DesktopControls.MaximumSphereOffset));
+        controls.SetSphereAppearance(DesktopControls.DefaultOrbSize * Compatibility.Clamp(spherePercent, 60, 160) / 100,
+            Compatibility.Clamp(spreadPercent, 0, 100) / 100,
+            Compatibility.Clamp(offset, DesktopControls.MinimumSphereOffset, DesktopControls.MaximumSphereOffset),
+            straightSphereRows);
     }
 
     private bool MoveDragTo(Point pointerOnScreen, Point grabbedPoint)

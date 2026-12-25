@@ -22,6 +22,7 @@ internal sealed class WorkspaceSettings
         internal const string SphereScale = "sphereScale";
         internal const string SphereSpread = "sphereSpread";
         internal const string SphereOffset = "sphereOffset";
+        internal const string StraightSphereRows = "straightSphereRows";
         internal const string PetSmoothing = "petSmoothing";
         internal const string PetTopmost = "petTopmost";
         internal const string WindowGlass = "windowGlass";
@@ -42,6 +43,7 @@ internal sealed class WorkspaceSettings
         internal const double SphereScale = 100;
         internal const double SphereSpread = 100;
         internal const double SphereOffset = 10; // equals DesktopControls.DefaultSphereOffset
+        internal const bool StraightSphereRows = false;
         internal const bool PetSmoothing = false;
         internal const bool PetTopmost = true;
         internal const bool WindowGlass = false;
@@ -81,6 +83,7 @@ internal sealed class WorkspaceSettings
     internal double SphereScale { get => Number(Keys.SphereScale, Defaults.SphereScale); set => raw[Keys.SphereScale] = value; }
     internal double SphereSpread { get => Number(Keys.SphereSpread, Defaults.SphereSpread); set => raw[Keys.SphereSpread] = value; }
     internal double SphereOffset { get => Number(Keys.SphereOffset, Defaults.SphereOffset); set => raw[Keys.SphereOffset] = value; }
+    internal bool StraightSphereRows { get => Bool(Keys.StraightSphereRows, Defaults.StraightSphereRows); set => raw[Keys.StraightSphereRows] = value; }
     internal bool PetSmoothing { get => Bool(Keys.PetSmoothing, Defaults.PetSmoothing); set => raw[Keys.PetSmoothing] = value; }
     internal bool PetTopmost { get => Bool(Keys.PetTopmost, Defaults.PetTopmost); set => raw[Keys.PetTopmost] = value; }
     internal bool WindowGlass { get => Bool(Keys.WindowGlass, Defaults.WindowGlass); set => raw[Keys.WindowGlass] = value; }

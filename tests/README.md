@@ -74,6 +74,13 @@ dotnet run --project tests/neutral-pose-check/Check.csproj -c Release
 
 `--components` проверяет смену страниц попиксельным сравнением, CRUD избранного и напоминаний, форматирование и сохранение заметок, ссылки отправки, ответы API, импорт питомцев, загрузку значков, горячие клавиши и состояния быстрого чата. Остальные режимы проверяют размеры окон, автоцвет, сохранение настроек, размещение меню, сферы и анимации. Временная комбинация Ctrl+Alt+Shift+F24 снимается после теста; автозапуск и пользовательские сочетания не меняются.
 
+Для отдельной проверки сфер на x64 можно обойтись без загрузки пакетов питомцев. Первая команда проверяет переключение, сохранение, размеры кнопок и перелистывание. Она создаёт файл `artifacts/compact-spheres/ui-default/sphere-layouts.png` с обоими вариантами для Кляксы. Чтобы увидеть другого установленного питомца, добавьте его идентификатор после `--spheres`. Вторая команда проверяет размещение у краёв экрана и на мониторах с разными координатами.
+
+```powershell
+dotnet run --project tests/desktop-checks/Checks.csproj -c Release -p:UniversalPayload=true -- artifacts/compact-spheres/ui-default x64 --spheres
+dotnet run --project tests/fixed-area-check/Check.csproj -c Release -- --spheres-only
+```
+
 Проверка сборки для Windows 7 на установленном .NET Framework 4.8:
 
 ```powershell

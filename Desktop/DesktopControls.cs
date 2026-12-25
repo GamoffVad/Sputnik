@@ -17,7 +17,6 @@ internal sealed partial class DesktopControls : IDisposable
     internal const double MaximumSphereOffset = 80;
     private const double Gap = 10;
     private const double MinimumSphereGap = 5;
-    private const int MaxSpheresPerArc = 9;
 
     private readonly Window pet;
     private readonly Action<string> open;
@@ -29,7 +28,8 @@ internal sealed partial class DesktopControls : IDisposable
     private double orbSize = DefaultOrbSize;
     private double sphereSpread = 1;
     private double sphereOffset = DefaultSphereOffset;
-    private ControlTemplate? sphereTemplate;
+    private bool straightRows;
+    private readonly Dictionary<double, ControlTemplate> sphereTemplates = [];
     private readonly MouseHook mouseCallback;
     private IntPtr hook;
     private Window? menu;

@@ -117,14 +117,15 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
             var label = Text("", "Muted", 12);
             void ShowSize()
             {
-                label.Text = $"{entry.Label} · {slider.Value:0}{entry.Unit}";
+                string caption = entry.Key == "sphereOffset" ? "Отступ" : entry.Label;
+                label.Text = $"{caption} · {slider.Value:0}{entry.Unit}";
                 Host.InvalidateFrame();
             }
             ShowSize();
             slider.ValueChanged += (_, _) => { ShowSize(); PreviewSpheres(); };
             AutomationProperties.SetName(slider, entry.Label);
             if (entry.Key == "sphereOffset")
-                slider.ToolTip = "Отрицательные значения приближают сферы к центру питомца";
+                label.ToolTip = slider.ToolTip = "Отступ от питомца. Отрицательные значения приближают сферы к его центру";
             sliders.Add(entry.Key, slider);
             var field = new StackPanel { Margin = new Thickness(0, 1, 0, 6) };
             field.Children.Add(label);
@@ -132,7 +133,25 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
             sizeFields.Add(field);
         }
         Row(page, sizeFields.Take(2).ToArray());
-        page.Children.Add(sizeFields[2]);
+        var choices = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1 };
+        var layout = new Border { Child = choices, Padding = new Thickness(2), CornerRadius = new CornerRadius(8) };
+        layout.UseTheme(Border.BackgroundProperty, "Field");
+        bool straight = WorkspaceSettings.Load(state).StraightSphereRows;
+        RadioButton LayoutChoice(string caption, bool selected, string hint)
+        {
+            var choice = new RadioButton
+            {
+                GroupName = "sphereLayout", Content = caption, IsChecked = selected,
+                Padding = new Thickness(2, 3, 2, 3), ToolTip = hint
+            };
+            choice.SetResourceReference(FrameworkElement.StyleProperty, "SputnikSegment");
+            AutomationProperties.SetName(choice, caption);
+            choices.Children.Add(choice);
+            return choice;
+        }
+        var arcs = LayoutChoice("Дуги", !straight, "Сферы огибают питомца со свободной стороны");
+        var rows = LayoutChoice("Ряды", straight, "Прямые ряды со смещением на полшага");
+        Row(page, Labeled("Расположение сфер", layout), sizeFields[2]);
         var status = Status();
         Button IconAction(string label, string geometry, Action action, bool primary = false)
         {
@@ -168,6 +187,7 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
                     }
                     workspace["font"] = fonts.SelectedItem as string ?? ThemePalette.DefaultFont;
                     workspace["noteColorMode"] = noteColors.SelectedIndex == 1 ? "auto" : "pet";
+                    workspace[WorkspaceSettings.Keys.StraightSphereRows] = rows.IsChecked == true;
                     workspace["petTopmost"] = topmost.IsChecked == true;
                     workspace["windowGlass"] = glass.IsChecked == true;
                     workspace["windowTransparency"] = transparency.Value;
@@ -190,6 +210,8 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
         }
         foreach (var select in new[] { mode, fonts, noteColors })
             select.SelectionChanged += (_, _) => ScheduleSave(true);
+        foreach (var choice in new[] { arcs, rows })
+            choice.Checked += (_, _) => { ScheduleSave(true); PreviewSpheres(); };
         foreach (var check in new[] { topmost, glass })
         {
             check.Checked += (_, _) => ScheduleSave(true);
@@ -205,7 +227,7 @@ internal sealed class AppearanceScreen(IWorkspaceHost host) : WorkspaceScreen(ho
             pending = false;
             UpdateWorkspace(workspace =>
             {
-                foreach (string key in sizes.Select(entry => entry.Key).Concat(new[] { "font", "customTheme", "appearanceMode", "petTopmost", "noteColorMode", "windowGlass", "windowTransparency" })) workspace.Remove(key);
+                foreach (string key in sizes.Select(entry => entry.Key).Concat(new[] { WorkspaceSettings.Keys.StraightSphereRows, "font", "customTheme", "appearanceMode", "petTopmost", "noteColorMode", "windowGlass", "windowTransparency" })) workspace.Remove(key);
                 workspace["themed"] = true;
             }, true);
             previewing = false;

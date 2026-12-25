@@ -31,6 +31,18 @@ class Check
         try
         {
 #if NET40
+            if (args.Length >= 2 && args[0] == "--spheres")
+            {
+                var testApp = new PreviewApp { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                testApp.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Sputnik;component/Components/Controls.xaml") });
+                ThemePalette.Apply(null);
+                ThemePalette.ApplyFont(null);
+                var output = Directory.CreateDirectory(Path.GetFullPath(args[1])).FullName;
+                var data = Directory.CreateDirectory(Path.Combine(output, "fixtures-" + Guid.NewGuid().ToString("N"))).FullName;
+                Checks.CheckSpheres(output, data, args.Length > 2 ? args[2] : "klyaksa");
+                testApp.Shutdown();
+                return 0;
+            }
             if (args.Length != 0) Functional.Run(args);
 #endif
             Smoke();

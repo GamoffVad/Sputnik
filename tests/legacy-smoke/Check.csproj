@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net40'">
     <Compile Include="../desktop-checks/CheckWindows.cs;../desktop-checks/NoteModeChecks.cs;../desktop-checks/NoteUndoChecks.cs;../desktop-checks/TableChecks.cs" />
+    <Compile Include="../desktop-checks/SphereChecks.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Sputnik"><HintPath>$(SputnikDirectory)/Sputnik.exe</HintPath></Reference>
